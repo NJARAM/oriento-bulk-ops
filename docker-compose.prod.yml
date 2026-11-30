@@ -1,0 +1,18 @@
+# Production overrides for a VPS. Use together with the base file:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Secrets and switches come from the .env file next to this file (copy .env.example).
+services:
+  db:
+    restart: always
+    ports: !reset []            # database is reachable only inside the Docker network
+
+  api:
+    restart: always
+    ports: !reset []            # API is reached through the web container (nginx /api)
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+
+  web:
+    restart: always
+    ports: !override
+      - "127.0.0.1:${WEB_PORT:-8095}:80"   # only the HTTPS proxy on this server can reach it

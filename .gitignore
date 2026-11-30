@@ -1,0 +1,8 @@
+bin/
+obj/
+uploads/
+node_modules/
+dist/
+*.user
+.vs/
+.env
