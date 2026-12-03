@@ -7,11 +7,14 @@ namespace Oriento.Api.Domain;
 public class CargoFile
 {
     public string FileNo { get; set; } = "";
-    public string Vessel { get; set; } = "";
+    public int VesselId { get; set; }
+    public Vessel? Vessel { get; set; }
     public string Voyage { get; set; } = "";
     public DateOnly Eta { get; set; }
-    public string Client { get; set; } = "";
-    public string Product { get; set; } = "";
+    public int ClientId { get; set; }
+    public Client? Client { get; set; }
+    public int ProductId { get; set; }
+    public Product? Product { get; set; }
 
     /// <summary>Sum of the BL quantities; kept in step by <see cref="RecalculateManifest"/>.</summary>
     public decimal ManifestMt { get; set; }
@@ -26,7 +29,7 @@ public class CargoFile
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public List<BillOfLading> BillsOfLading { get; set; } = [];
-    public List<ReleaseOrder> ReleaseOrders { get; set; } = [];
+    public FileTariff? Tariff { get; set; }
 
     public void RecalculateManifest() => ManifestMt = BillsOfLading.Sum(b => b.QuantityMt);
 }
@@ -35,19 +38,32 @@ public class BillOfLading
 {
     public int Id { get; set; }
     public string BlNo { get; set; } = "";
-    public string Consignee { get; set; } = "";
     public decimal QuantityMt { get; set; }
     public string FileNo { get; set; } = "";
     public CargoFile? File { get; set; }
 }
 
-/// <summary>Client authorisation to release a number of bags from a file.</summary>
-public class ReleaseOrder
+/// <summary>
+/// The rates agreed for one file. Created from <see cref="Tariff"/> defaults when the file is opened;
+/// billing, storage and dispatch tolerance always use these values.
+/// </summary>
+public class FileTariff
 {
-    public string ReleaseOrderNo { get; set; } = "";
     public string FileNo { get; set; } = "";
-    public CargoFile? File { get; set; }
-    public int AuthorisedBags { get; set; }
-    public DateOnly IssuedOn { get; set; }
-    public string? Destination { get; set; }
+    public decimal HandlingRate { get; set; }
+    public int AdvancePct { get; set; }
+    public AdvanceBasis AdvanceBasis { get; set; }
+    public bool TrueUp { get; set; }
+    public decimal StorageRate { get; set; }
+    public int FreeDays { get; set; }
+    public decimal TolerancePct { get; set; }
+    public int DefaultBagSizeId { get; set; }
+    public BagSize? DefaultBagSize { get; set; }
+
+    public static FileTariff FromDefaults(string fileNo, Tariff d) => new()
+    {
+        FileNo = fileNo, HandlingRate = d.HandlingRate, AdvancePct = d.AdvancePct, AdvanceBasis = d.AdvanceBasis,
+        TrueUp = d.TrueUp, StorageRate = d.StorageRate, FreeDays = d.FreeDays, TolerancePct = d.TolerancePct,
+        DefaultBagSizeId = d.DefaultBagSizeId
+    };
 }

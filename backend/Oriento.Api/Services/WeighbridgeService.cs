@@ -7,22 +7,25 @@ using Oriento.Api.Dtos;
 namespace Oriento.Api.Services;
 
 /// <summary>
-/// Tickets arrive from the weighbridge system; stock only moves when a clerk confirms them.
-/// Outbound tickets are checked against bag stock, the release order balance and the weight tolerance.
+/// Tickets arrive from the weighbridge system; stock only moves when a clerk confirms them for a vessel.
+/// Outbound tickets are checked against bags in stock (per bag size) and the file's weight tolerance.
 /// </summary>
 public class WeighbridgeService(AppDbContext db, IClock clock, NumberService numbers, StockService stock, TariffService tariffs)
 {
-    public static decimal ExpectedMt(WeighbridgeTicket t, Tariff tariff) => (t.Bags ?? 0) * tariff.BagMt;
+    private const int TruckPayloadKg = 30_000;
 
-    public static decimal VariancePct(WeighbridgeTicket t, Tariff tariff)
+    /// <summary>Needs <c>BagSize</c> loaded on the ticket.</summary>
+    public static decimal ExpectedMt(WeighbridgeTicket t) => (t.Bags ?? 0) * (t.BagSize?.Mt ?? 0);
+
+    public static decimal VariancePct(WeighbridgeTicket t)
     {
         if (t.Direction != TicketDirection.Out) return 0;
-        var exp = ExpectedMt(t, tariff);
+        var exp = ExpectedMt(t);
         return exp == 0 ? 0 : Math.Round((t.NetMt - exp) / exp * 100, 2);
     }
 
-    public static bool NeedsVarianceApproval(WeighbridgeTicket t, Tariff tariff) =>
-        t.Direction == TicketDirection.Out && Math.Abs(VariancePct(t, tariff)) > tariff.TolerancePct && !t.VarianceApproved;
+    public static bool NeedsVarianceApproval(WeighbridgeTicket t, decimal tolerancePct) =>
+        t.Direction == TicketDirection.Out && Math.Abs(VariancePct(t)) > tolerancePct && !t.VarianceApproved;
 
     public async Task<WeighbridgeTicket> IngestAsync(TicketIngestRequest r, CancellationToken ct = default)
     {
@@ -33,17 +36,19 @@ public class WeighbridgeService(AppDbContext db, IClock clock, NumberService num
 
         var dir = r.Direction.Equals("OUTBOUND", StringComparison.OrdinalIgnoreCase) || r.Direction.Equals("OUT", StringComparison.OrdinalIgnoreCase)
             ? TicketDirection.Out : TicketDirection.In;
+        BagSize? size = null;
         if (dir == TicketDirection.Out)
         {
             if (r.Bags is not > 0) throw new DomainException("Outbound tickets must state the number of bags.");
-            var ro = await db.ReleaseOrders.AsNoTracking().SingleOrDefaultAsync(x => x.ReleaseOrderNo == r.ReleaseOrder, ct);
-            if (ro is null || ro.FileNo != r.FileNo) throw new DomainException($"Release order {r.ReleaseOrder} is not on file {r.FileNo}.");
+            if (r.BagSizeKg is not > 0) throw new DomainException("Outbound tickets must state the bag size in kg (bagSizeKg).");
+            size = await db.BagSizes.SingleOrDefaultAsync(b => b.Kg == r.BagSizeKg, ct)
+                   ?? throw new DomainException($"No bag size of {r.BagSizeKg} kg is set up. Add it under Master data.");
         }
 
         var t = new WeighbridgeTicket
         {
             TicketNo = r.TicketNo, ApiRef = r.ApiRef, Direction = dir, Truck = r.Vehicle, Driver = r.Driver, FileNo = r.FileNo,
-            ReleaseOrderNo = dir == TicketDirection.Out ? r.ReleaseOrder : null, Bags = dir == TicketDirection.Out ? r.Bags : null,
+            Bags = dir == TicketDirection.Out ? r.Bags : null, BagSizeId = size?.Id, BagSize = size,
             GrossT = r.GrossKg / 1000m, TareT = r.TareKg / 1000m, WeighedAt = r.WeighedAt ?? clock.Now
         };
         db.Tickets.Add(t);
@@ -51,44 +56,58 @@ public class WeighbridgeService(AppDbContext db, IClock clock, NumberService num
         return t;
     }
 
-    /// <summary>Stand-in for the weighbridge system during demos: posts a plausible ticket through the same ingest path.</summary>
-    public async Task<WeighbridgeTicket> SimulateAsync(TicketDirection dir, CancellationToken ct = default)
+    /// <summary>
+    /// Sample ticket for training and demos, posted through the same ingest path as the real feed.
+    /// Inbound: a truck of bulk for the file. Outbound: one truckload (about 30 t) of the chosen bag size.
+    /// </summary>
+    public async Task<WeighbridgeTicket> SimulateAsync(SimulateTicketRequest req, CancellationToken ct = default)
     {
         var rnd = Random.Shared;
-        var tariff = await tariffs.GetAsync(ct);
         var api = $"API-{await numbers.NextAsync(Sequences.ApiRef, ct):X}";
-        var plate = $"T {rnd.Next(100, 999)} {(dir == TicketDirection.In ? 'D' : 'E')}{"ABCDEFGHJKLM"[rnd.Next(12)]}{"XQ"[rnd.Next(2)]}";
+        var plate = $"T {rnd.Next(100, 999)} {(req.Direction == TicketDirection.In ? 'D' : 'E')}{"ABCDEFGHJKLM"[rnd.Next(12)]}{"XQ"[rnd.Next(2)]}";
         var driver = new[] { "B. Komba", "F. Mwita", "G. Temba", "L. Shayo", "N. Mbwana" }[rnd.Next(5)];
         var tare = 14.6m + (decimal)rnd.NextDouble() * 0.9m;
 
-        if (dir == TicketDirection.In)
+        if (req.Direction == TicketDirection.In)
         {
-            var file = await db.Files.AsNoTracking().Where(f => !f.DischargeDone && f.ManifestMt > 0 && f.Eta <= clock.Today)
-                           .OrderBy(f => f.Eta).FirstOrDefaultAsync(ct)
-                       ?? throw new DomainException("No vessel is discharging, so there is nothing to weigh in.");
+            var q = db.Files.AsNoTracking();
+            var file = !string.IsNullOrWhiteSpace(req.FileNo)
+                ? await q.SingleOrDefaultAsync(f => f.FileNo == req.FileNo, ct) ?? throw DomainException.NotFound($"File {req.FileNo}")
+                : await q.Where(f => !f.DischargeDone && f.ManifestMt > 0 && f.Eta <= clock.Today).OrderBy(f => f.Eta).FirstOrDefaultAsync(ct)
+                  ?? throw new DomainException("No vessel is discharging. Choose a file to simulate a ticket for.");
+            if (file.BaggingClosed) throw new DomainException($"Bagging is closed on {file.FileNo}; it takes no more inbound trucks.");
             var gross = tare + 28m + (decimal)rnd.NextDouble() * 2m;
             return await IngestAsync(new TicketIngestRequest($"WB-IN-{await numbers.NextAsync(Sequences.TicketIn, ct)}", api, "INBOUND",
                 plate, driver, file.FileNo, null, null, (int)(gross * 1000), (int)(tare * 1000), clock.Now), ct);
         }
 
-        // Outbound: pick a release order that still has at least one truckload left.
-        var ros = await db.ReleaseOrders.AsNoTracking().OrderByDescending(r => r.IssuedOn).ToListAsync(ct);
-        var released = await stock.ReleasedBagsAsync(ros.Select(r => r.ReleaseOrderNo).ToList(), ct);
-        var positions = await stock.GetPositionsAsync(ros.Select(r => r.FileNo).Distinct().ToList(), ct);
-        var pick = ros.FirstOrDefault(r => r.AuthorisedBags - released.GetValueOrDefault(r.ReleaseOrderNo) >= 600
-                                           && positions.TryGetValue(r.FileNo, out var p) && p.BagsOnHand >= 600)
-                   ?? throw new DomainException("No release order has bags left to dispatch.");
-        const int bags = 600;
+        // Outbound: a file and bag size with at least one truckload in stock.
+        var sizes = await tariffs.BagSizesAsync(ct);
+        var candidates = string.IsNullOrWhiteSpace(req.FileNo)
+            ? await db.Files.AsNoTracking().Select(f => f.FileNo).ToListAsync(ct)
+            : [req.FileNo!];
+        var positions = await stock.GetPositionsAsync(candidates, ct);
+        var pick = positions.Values
+            .SelectMany(p => p.Bags.Select(b => (p.FileNo, Line: b)))
+            .Where(x => req.BagSizeId is null || x.Line.BagSizeId == req.BagSizeId)
+            .Select(x => (x.FileNo, x.Line, PerTruck: Math.Max(1, TruckPayloadKg / Math.Max(1, x.Line.Kg))))
+            .Where(x => x.Line.OnHand >= x.PerTruck)
+            .OrderByDescending(x => x.Line.OnHand)
+            .FirstOrDefault();
+        if (pick.FileNo is null)
+            throw new DomainException(req.BagSizeId is null ? "No file has a truckload of bags in stock." : "Not enough bags of that size in stock for a truckload.");
+
+        var size = sizes[pick.Line.BagSizeId];
+        var bags = pick.PerTruck;
         var offset = rnd.NextDouble() < 0.25 ? (rnd.NextDouble() < 0.5 ? -0.35m : 0.4m) : ((decimal)rnd.NextDouble() - 0.5m) * 0.08m;
-        var grossOut = tare + bags * tariff.BagMt + offset;
+        var grossOut = tare + bags * size.Mt + offset;
         return await IngestAsync(new TicketIngestRequest($"WB-OUT-{await numbers.NextAsync(Sequences.TicketOut, ct):00000}", api, "OUTBOUND",
-            plate, driver, pick.FileNo, pick.ReleaseOrderNo, bags, (int)(grossOut * 1000), (int)(tare * 1000), clock.Now), ct);
+            plate, driver, pick.FileNo, bags, size.Kg, (int)(grossOut * 1000), (int)(tare * 1000), clock.Now), ct);
     }
 
-    public async Task<ConfirmResult> ConfirmAsync(IReadOnlyCollection<string> ticketNos, string user, CancellationToken ct = default)
+    public async Task<ConfirmResult> ConfirmAsync(IReadOnlyCollection<string> ticketNos, int vesselId, string user, CancellationToken ct = default)
     {
         if (ticketNos.Count == 0) throw new DomainException("Select at least one ticket.");
-        var tariff = await tariffs.GetAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
         var nos = ticketNos.Distinct().ToArray();
@@ -97,30 +116,34 @@ public class WeighbridgeService(AppDbContext db, IClock clock, NumberService num
         if (missing.Count > 0) throw DomainException.NotFound($"Ticket {string.Join(", ", missing)}");
         var notPending = tickets.Where(t => t.Status != TicketStatus.Pending).Select(t => t.TicketNo).ToList();
         if (notPending.Count > 0) throw DomainException.Conflict($"Already processed: {string.Join(", ", notPending)}.");
-        var breaches = tickets.Where(t => NeedsVarianceApproval(t, tariff)).Select(t => t.TicketNo).ToList();
-        if (breaches.Count > 0) throw new DomainException($"Supervisor must approve the weight variance on {string.Join(", ", breaches)} first.");
 
         var fileNos = tickets.Select(t => t.FileNo).Distinct().ToArray();
         var files = await db.Files.FromSqlInterpolated($"SELECT * FROM \"Files\" WHERE \"FileNo\" = ANY({fileNos}) FOR UPDATE").ToDictionaryAsync(f => f.FileNo, ct);
+        var vessel = await db.Vessels.AsNoTracking().SingleOrDefaultAsync(v => v.Id == vesselId, ct) ?? throw DomainException.NotFound("Vessel");
+        var wrongVessel = tickets.Where(t => files[t.FileNo].VesselId != vesselId).Select(t => t.TicketNo).ToList();
+        if (wrongVessel.Count > 0)
+            throw new DomainException($"Not on {vessel.Name}: {string.Join(", ", wrongVessel)}. Confirm each vessel's tickets separately.");
+
+        var sizes = await tariffs.BagSizesAsync(ct);
+        var fileTariffs = await tariffs.ForFilesAsync(fileNos, ct);
+        var breaches = tickets.Where(t =>
+        {
+            if (t.Direction != TicketDirection.Out || t.VarianceApproved) return false;
+            var exp = (t.Bags ?? 0) * (t.BagSizeId is int id && sizes.TryGetValue(id, out var s) ? s.Mt : 0);
+            return exp > 0 && Math.Abs((t.NetMt - exp) / exp * 100) > fileTariffs[t.FileNo].TolerancePct;
+        }).Select(t => t.TicketNo).ToList();
+        if (breaches.Count > 0) throw new DomainException($"Supervisor must approve the weight variance on {string.Join(", ", breaches)} first.");
 
         var outs = tickets.Where(t => t.Direction == TicketDirection.Out).ToList();
         if (outs.Count > 0)
         {
             var positions = await stock.GetPositionsAsync(outs.Select(t => t.FileNo).Distinct().ToList(), ct);
-            foreach (var g in outs.GroupBy(t => t.FileNo))
+            foreach (var g in outs.GroupBy(t => (t.FileNo, t.BagSizeId)))
             {
                 var need = g.Sum(t => t.Bags ?? 0);
-                var have = positions[g.Key].BagsOnHand;
-                if (need > have) throw new DomainException($"{g.Key}: only {have:N0} bags in stock, {need:N0} selected.");
-            }
-            var roNos = outs.Select(t => t.ReleaseOrderNo!).Distinct().ToList();
-            var ros = await db.ReleaseOrders.AsNoTracking().Where(r => roNos.Contains(r.ReleaseOrderNo)).ToDictionaryAsync(r => r.ReleaseOrderNo, ct);
-            var released = await stock.ReleasedBagsAsync(roNos, ct);
-            foreach (var g in outs.GroupBy(t => t.ReleaseOrderNo!))
-            {
-                var left = ros[g.Key].AuthorisedBags - released.GetValueOrDefault(g.Key);
-                var need = g.Sum(t => t.Bags ?? 0);
-                if (need > left) throw new DomainException($"Release order {g.Key} has {left:N0} bags left, {need:N0} selected.");
+                var have = g.Key.BagSizeId is int sid ? positions[g.Key.FileNo].BagsOnHandOf(sid) : 0;
+                var sizeName = g.Key.BagSizeId is int s2 ? sizes.GetValueOrDefault(s2)?.Name : "unknown size";
+                if (need > have) throw new DomainException($"{g.Key.FileNo}: only {have:N0} bags of {sizeName} in stock, {need:N0} selected.");
             }
         }
 
@@ -142,7 +165,7 @@ public class WeighbridgeService(AppDbContext db, IClock clock, NumberService num
                 db.StockMovements.Add(new StockMovement
                 {
                     FileNo = t.FileNo, OccurredOn = today, Kind = MovementKind.Dispatch, Reference = t.TicketNo,
-                    ReleaseOrderNo = t.ReleaseOrderNo, BagsOut = t.Bags ?? 0, RecordedBy = user
+                    BagSizeId = t.BagSizeId, BagsOut = t.Bags ?? 0, RecordedBy = user
                 });
             }
             t.Status = TicketStatus.Confirmed;
@@ -186,7 +209,7 @@ public class WeighbridgeService(AppDbContext db, IClock clock, NumberService num
 
     private async Task<WeighbridgeTicket> PendingAsync(string ticketNo, CancellationToken ct)
     {
-        var t = await db.Tickets.SingleOrDefaultAsync(x => x.TicketNo == ticketNo, ct) ?? throw DomainException.NotFound($"Ticket {ticketNo}");
+        var t = await db.Tickets.Include(x => x.BagSize).SingleOrDefaultAsync(x => x.TicketNo == ticketNo, ct) ?? throw DomainException.NotFound($"Ticket {ticketNo}");
         if (t.Status != TicketStatus.Pending) throw DomainException.Conflict($"Ticket {ticketNo} is already {t.Status.ToString().ToLowerInvariant()}.");
         return t;
     }

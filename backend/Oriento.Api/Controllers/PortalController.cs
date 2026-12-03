@@ -15,16 +15,19 @@ namespace Oriento.Api.Controllers;
 public class PortalController(PortalService portal) : ApiControllerBase
 {
     [HttpGet("clients")]
-    public async Task<string[]> Clients(CancellationToken ct) =>
-        User.Can(Permissions.Staff) ? await portal.ClientsAsync(ct) : [User.ClientOf() ?? ""];
+    public async Task<List<OptionDto>> Clients(CancellationToken ct)
+    {
+        var all = await portal.ClientsAsync(ct);
+        return User.Can(Permissions.Staff) ? all : all.Where(c => c.Id == User.ClientIdOf()).ToList();
+    }
 
     [HttpGet]
-    public Task<PortalDto> Get([FromQuery] string? client, CancellationToken ct)
+    public Task<PortalDto> Get([FromQuery] int? clientId, CancellationToken ct)
     {
         if (!User.Can(Permissions.Staff))
-            client = User.ClientOf() ?? throw Forbidden("Your account is not linked to a client.");
-        else if (string.IsNullOrWhiteSpace(client))
+            clientId = User.ClientIdOf() ?? throw Forbidden("Your account is not linked to a client.");
+        else if (clientId is null)
             throw new DomainException("Choose a client.");
-        return portal.GetAsync(client, ct);
+        return portal.GetAsync(clientId.Value, ct);
     }
 }

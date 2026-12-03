@@ -1,4 +1,4 @@
-// Mirrors the API DTOs (Oriento.Api/Dtos/Dtos.cs). Decimals arrive as numbers, dates as ISO strings.
+// Mirrors the API DTOs (Oriento.Api/Dtos). Decimals arrive as numbers, dates as ISO strings.
 
 export type TicketDirection = 'In' | 'Out'
 export type TicketStatus = 'Pending' | 'Confirmed' | 'Rejected'
@@ -6,90 +6,114 @@ export type InvoiceKind = 'Advance' | 'Final' | 'CreditNote' | 'Storage' | 'Reim
 export type AdvanceBasis = 'Manifest' | 'Discharged'
 export type MovementKind = 'Receipt' | 'Bagging' | 'Rebagging' | 'Dispatch'
 
-export interface BillOfLading { blNo: string; consignee: string; quantityMt: number }
+// ---------- master data ----------
+export interface Option { id: number; name: string }
+export interface BagSizeOption extends Option { kg: number }
+export interface Lookups {
+  clients: Option[]; products: Option[]; vessels: Option[]
+  costCategories: Option[]; bagSizes: BagSizeOption[]; documentTypes: Option[]
+}
+export interface MasterRow { id: number; name: string; isActive: boolean; inUse: boolean }
+export interface ClientRow extends MasterRow { code: string | null; contactPerson: string | null; phone: string | null; email: string | null; address: string | null; taxNumber: string | null }
+export interface ProductRow extends MasterRow { description: string | null }
+export interface VesselRow extends MasterRow { imoNumber: string | null }
+export interface BagSizeRow extends MasterRow { kg: number }
 
+// ---------- files ----------
+export interface BillOfLading { blNo: string; quantityMt: number }
 export interface CargoFile {
-  fileNo: string; vessel: string; voyage: string; eta: string; client: string; product: string
+  fileNo: string; vesselId: number; vessel: string; voyage: string; eta: string
+  clientId: number; client: string; productId: number; product: string
   manifestMt: number; dischargedMt: number; receivedMt: number; dischargeDone: boolean; baggingClosed: boolean
   firstReceiptOn: string | null; status: string; hasInvoices: boolean; manifestLocked: boolean
   billsOfLading: BillOfLading[]
 }
-export interface SaveFileRequest { vessel: string; voyage: string; eta: string; client: string; product: string; billsOfLading: BillOfLading[] }
+export interface SaveFileRequest { vessel: string; voyage: string; eta: string; clientId: number; productId: number; billsOfLading: BillOfLading[] }
 export interface SaveFileResult { file: CargoFile; warning: string | null }
 
-export interface ReleaseOrder {
-  releaseOrderNo: string; fileNo: string; authorisedBags: number; releasedBags: number; remainingBags: number
-  issuedOn: string; destination: string | null
-}
+export interface CargoDocument { id: number; fileNo: string; blNo: string | null; documentTypeId: number; type: string; fileName: string; hasContent: boolean; sizeBytes: number; uploadedAt: string }
 
-export interface CargoDocument { id: number; fileNo: string; blNo: string | null; type: string; fileName: string; hasContent: boolean; sizeBytes: number; uploadedAt: string }
-
+// ---------- weighbridge ----------
 export interface Ticket {
   ticketNo: string; apiRef: string; direction: TicketDirection; truck: string; driver: string
-  fileNo: string; client: string; blNos: string[]; releaseOrderNo: string | null; bags: number | null
-  grossT: number; tareT: number; netMt: number; expectedMt: number | null; variancePct: number | null; needsVarianceApproval: boolean
+  fileNo: string; client: string; vesselId: number; vessel: string; blNos: string[]
+  bags: number | null; bagSizeId: number | null; bagSize: string | null
+  grossT: number; tareT: number; netMt: number; expectedMt: number | null; variancePct: number | null; tolerancePct: number; needsVarianceApproval: boolean
   weighedAt: string; status: TicketStatus; confirmedBy: string | null; confirmedAt: string | null
   rejectReason: string | null; varianceApproved: boolean; varianceApprovedBy: string | null
 }
-export interface TicketSummary { pendingIn: number; pendingOut: number; confirmedToday: number; lastTicketAt: string | null; tolerancePct: number }
+export interface TicketSummary { pendingIn: number; pendingOut: number; confirmedToday: number; lastTicketAt: string | null; simulatorEnabled: boolean }
 export interface ConfirmResult { confirmed: number; receivedMt: number; bagsDispatched: number }
 
+// ---------- stock ----------
+export interface BagLine { bagSizeId: number; bagSize: string; kg: number; made: number; lost: number; dispatched: number; onHand: number; onHandMt: number }
 export interface StockRow {
-  fileNo: string; client: string; product: string; vessel: string
-  receivedMt: number; bulkOnHandMt: number; bagsMade: number; bagsOnHand: number; dispatchedMt: number; lossMt: number
+  fileNo: string; client: string; product: string; vessel: string; defaultBagSizeId: number
+  receivedMt: number; bulkOnHandMt: number; bagsMade: number; bagsOnHand: number; baggedOnHandMt: number; dispatchedMt: number; lossMt: number
   tornBags: number; rebaggedBags: number; onHandMt: number; baggingClosed: boolean; reconciles: boolean; reconDiffMt: number
-  daysInStore: number; chargeableDays: number; storageAccrued: number
+  daysInStore: number; chargeableDays: number; storageAccrued: number; bags: BagLine[]
 }
 export interface Movement {
-  id: number; fileNo: string; occurredOn: string; kind: MovementKind; reference: string; releaseOrderNo: string | null
+  id: number; fileNo: string; occurredOn: string; kind: MovementKind; reference: string; bagSize: string | null
   receivedMt: number; bulkToBagMt: number; bagsMade: number; lossMt: number; tornBags: number; rebaggedBags: number
   bulkOutMt: number; bagsOut: number; recordedBy: string
 }
 
-export interface Invoice { invoiceNo: string; fileNo: string; kind: InvoiceKind; description: string; basisMt: number; amount: number; signedAmount: number; issuedOn: string; client: string }
+// ---------- billing ----------
+export interface Invoice { invoiceNo: string; fileNo: string; kind: InvoiceKind; description: string; basisMt: number; amount: number; signedAmount: number; issuedOn: string; clientId: number; client: string }
 export interface FileBilling {
   fileNo: string; client: string; product: string; vessel: string; billsOfLading: BillOfLading[]
+  handlingRate: number; advancePct: number; advanceBasis: AdvanceBasis; trueUp: boolean; storageRate: number; freeDays: number
   receivedMt: number; baggingClosed: boolean; advance: Invoice | null; final: Invoice | null
   advanceBasisMt: number; advanceAmount: number; canRaiseAdvance: boolean
-  balancePart: number; trueUp: number; finalAmount: number; finalIsCreditNote: boolean; canRaiseFinal: boolean; finalBlockedReason: string | null
+  balancePart: number; trueUpAmount: number; finalAmount: number; finalIsCreditNote: boolean; canRaiseFinal: boolean; finalBlockedReason: string | null
   actualValue: number; storageAccrued: number; storageInvoiced: number; storageOutstanding: number; chargeableDays: number; canRaiseStorage: boolean
 }
-export interface Reimbursable { id: number; fileNo: string; description: string; amount: number; paidOn: string; invoiceNo: string | null }
-export interface Journal { id: number; postedOn: string; reference: string; narration: string; lines: { side: 'Dr' | 'Cr'; account: string; amount: number }[] }
+export interface Reimbursable { id: number; fileNo: string; client: string; vessel: string; description: string; amount: number; paidOn: string; invoiceNo: string | null }
 
+// ---------- vessel P&L ----------
 export interface PnlLine { label: string; amount: number; basis: string }
-export interface VesselCost { id: number; vessel: string; category: string; description: string; amount: number; postedOn: string }
+export interface VesselCost { id: number; vesselId: number; vessel: string; costCategoryId: number; category: string; description: string; amount: number; postedOn: string }
 export interface VesselPnl {
-  vessel: string; clients: string; files: { fileNo: string; product: string }[]; receivedMt: number
+  vesselId: number; vessel: string; clients: string; files: { fileNo: string; product: string }[]; receivedMt: number
   revenue: PnlLine[]; costs: PnlLine[]; totalRevenue: number; totalCost: number; grossProfit: number; marginPct: number; grossProfitPerMt: number
   reimbursablesPaid: number; reimbursablesRecharged: number; costEntries: VesselCost[]
 }
-export interface PnlOverview { totalRevenue: number; totalCost: number; grossProfit: number; marginPct: number; vessels: VesselPnl[]; categories: string[] }
+export interface PnlOverview { totalRevenue: number; totalCost: number; grossProfit: number; marginPct: number; vessels: VesselPnl[] }
 
+// ---------- dashboard & portal ----------
 export interface Alert { level: 'warn' | 'info'; message: string }
 export interface FileProgress { fileNo: string; vessel: string; client: string; product: string; manifestMt: number; receivedMt: number; dispatchedMt: number; baggedOnHandMt: number; bulkOnHandMt: number }
 export interface Dashboard {
-  today: string; dischargedMt: number; manifestMt: number; bulkOnHandMt: number; bagsOnHand: number; bagKg: number
+  today: string; dischargedMt: number; manifestMt: number; bulkOnHandMt: number; bagsOnHand: number; baggedOnHandMt: number
   billingReady: number; progress: FileProgress[]; alerts: Alert[]; latestTickets: Ticket[]
 }
-
 export interface PortalFile {
   fileNo: string; product: string; vessel: string; blNos: string[]; milestones: { label: string; state: 'done' | 'current' | 'todo' }[]
   manifestMt: number; receivedMt: number; bagsOnHand: number; bulkOnHandMt: number; dispatchedMt: number; storageAccrued: number
   invoices: Invoice[]; documents: CargoDocument[]
 }
-export interface Portal { client: string; files: PortalFile[] }
+export interface Portal { clientId: number; client: string; files: PortalFile[] }
 
-export interface Tariff {
+// ---------- tariffs ----------
+export interface TariffDefaults {
   handlingRate: number; advancePct: number; advanceBasis: AdvanceBasis; trueUp: boolean; storageRate: number; freeDays: number
-  bagKg: number; tolerancePct: number; dischargeLabourPerMt: number; baggingLabourPerBag: number; rebaggingLabourPerBag: number
+  tolerancePct: number; defaultBagSizeId: number; dischargeLabourPerMt: number; baggingLabourPerBag: number; rebaggingLabourPerBag: number
 }
-export interface Lookups { documentTypes: string[]; costCategories: string[]; clients: string[]; vessels: string[] }
+export interface FileTariffRates {
+  handlingRate: number; advancePct: number; advanceBasis: AdvanceBasis; trueUp: boolean; storageRate: number; freeDays: number
+  tolerancePct: number; defaultBagSizeId: number
+}
+export interface FileTariff extends FileTariffRates {
+  fileNo: string; client: string; vessel: string; voyage: string; product: string; advanceRaised: boolean; finalRaised: boolean
+}
 
+// ---------- users ----------
 export type UserRole = 'Admin' | 'OperationsManager' | 'DocumentationOfficer' | 'StoresClerk' | 'DispatchClerk' | 'Supervisor' | 'FinanceOfficer' | 'Client'
 export type Permission =
   | 'Staff' | 'ManageFiles' | 'ConfirmInbound' | 'ConfirmOutbound' | 'SimulateTickets' | 'ApproveVariance'
-  | 'PostBagging' | 'PostRebagging' | 'CloseBagging' | 'ManageBilling' | 'ManageCosts' | 'ManageTariffs' | 'ManageUsers' | 'ViewPortal'
-export interface Me { id: number; username: string; displayName: string; role: UserRole; clientName: string | null; mustChangePassword: boolean; permissions: Permission[] }
-export interface User { id: number; username: string; displayName: string; role: UserRole; clientName: string | null; isActive: boolean; mustChangePassword: boolean; createdAt: string; lastLoginAt: string | null }
+  | 'PostBagging' | 'PostRebagging' | 'CloseBagging' | 'ManageBilling' | 'ManageCosts' | 'ManageTariffs' | 'ManageUsers'
+  | 'ManageMasterData' | 'ViewPortal'
+export interface Me { id: number; username: string; displayName: string; role: UserRole; clientId: number | null; clientName: string | null; mustChangePassword: boolean; permissions: Permission[] }
+export interface User { id: number; username: string; displayName: string; role: UserRole; clientId: number | null; clientName: string | null; isActive: boolean; mustChangePassword: boolean; createdAt: string; lastLoginAt: string | null }
 export interface RoleInfo { role: UserRole; label: string; permissions: Permission[] }

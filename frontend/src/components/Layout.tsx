@@ -15,6 +15,7 @@ const ICONS: Record<string, string> = {
   'vessel-pl': '<path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6"/>',
   portal: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   tariffs: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  master: '<path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18.5 20a6.5 6.5 0 0 0-3-5.5"/>',
 }
 
@@ -24,10 +25,11 @@ export const NAV: [path: string, key: string, label: string, perm: Permission][]
   ['/documentation', 'documentation', 'Documentation', 'Staff'],
   ['/weighbridge', 'weighbridge', 'Weighbridge', 'Staff'],
   ['/stock', 'stock', 'Stock control', 'Staff'],
-  ['/billing', 'billing', 'Billing & journals', 'Staff'],
+  ['/billing', 'billing', 'Billing', 'Staff'],
   ['/vessel-pl', 'vessel-pl', 'Vessel P&L', 'Staff'],
   ['/portal', 'portal', 'Client portal', 'ViewPortal'],
   ['/tariffs', 'tariffs', 'Tariffs', 'Staff'],
+  ['/master-data', 'master', 'Master data', 'Staff'],
   ['/users', 'users', 'Users & roles', 'ManageUsers'],
 ]
 

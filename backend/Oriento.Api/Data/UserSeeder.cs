@@ -31,7 +31,12 @@ public static class UserSeeder
                 ("client.a", "Client A (portal)", UserRole.Client, "Client A"),
                 ("client.b", "Client B (portal)", UserRole.Client, "Client B"),
             ];
-            foreach (var d in demo) db.Users.Add(Make(hasher, d.User, d.Name, d.Role, d.Client, pwd, mustChange: false));
+            var clients = await db.Clients.ToDictionaryAsync(c => c.Name, ct);
+            foreach (var d in demo)
+            {
+                if (d.Client is not null && !clients.ContainsKey(d.Client)) continue; // sample client missing: skip its portal user
+                db.Users.Add(Make(hasher, d.User, d.Name, d.Role, d.Client is null ? null : clients[d.Client].Id, pwd, mustChange: false));
+            }
             log.LogInformation("Created {Count} demo users (password from Seed:DemoPassword).", demo.Length);
         }
         else
@@ -44,9 +49,9 @@ public static class UserSeeder
         await db.SaveChangesAsync(ct);
     }
 
-    private static AppUser Make(IPasswordHasher<AppUser> hasher, string username, string name, UserRole role, string? client, string password, bool mustChange)
+    private static AppUser Make(IPasswordHasher<AppUser> hasher, string username, string name, UserRole role, int? clientId, string password, bool mustChange)
     {
-        var u = new AppUser { Username = username, DisplayName = name, Role = role, ClientName = client, MustChangePassword = mustChange };
+        var u = new AppUser { Username = username, DisplayName = name, Role = role, ClientId = clientId, MustChangePassword = mustChange };
         u.PasswordHash = hasher.HashPassword(u, password);
         return u;
     }

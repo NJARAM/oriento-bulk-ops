@@ -48,12 +48,12 @@ Demo users (sample data): `admin`, `manager`, `docs`, `stores`, `dispatch`, `sup
 | Role | Can do (besides viewing the operations console) |
 |------|------|
 | Administrator | Everything, plus users and roles |
-| Operations manager | Everything except users |
-| Documentation officer | Files, BLs, documents, release orders |
+| Operations manager | Everything except users (incl. tariffs per file and all master data) |
+| Documentation officer | Files, BLs, documents; clients, products, vessels, bag sizes, document types |
 | Stores clerk | Confirm/reject inbound tickets, post bagging |
 | Dispatch clerk | Confirm/reject outbound tickets |
 | Supervisor | Confirm both directions, approve weight variance, bagging, rebagging, close bagging, simulate tickets |
-| Finance officer | Raise invoices and credit notes, recharges, vessel costs |
+| Finance officer | Raise invoices and credit notes, recharges, vessel costs, cost categories |
 | Client | Only the client portal for the client on their account, and that client's documents |
 
 The permission table lives in `backend/Oriento.Api/Common/Auth.cs` (`Permissions.Map`). The API enforces
@@ -81,11 +81,12 @@ Vite serves http://localhost:5173 and proxies `/api` to http://localhost:5096.
 ```
 backend/Oriento.Api
   Controllers/   one controller per module (Dashboard, Files, Documents, Weighbridge, Stock,
-                 Billing, VesselPnl, Portal, Tariffs, Lookups)
+                 Billing, VesselPnl, Portal, Tariffs, Lookups, Users, Auth) and one per
+                 master-data list (Clients, Products, Vessels, BagSizes, CostCategories, DocumentTypes)
   Services/      business rules (stock ledger, billing, weighbridge, P&L, files, read models)
   Domain/        entities and enums
   Dtos/          request/response records and mapping
-  Data/          DbContext, migrations, sample-data seeder
+  Data/          DbContext, migrations, master-data / sample-data / user seeders
   Common/        clock (EAT), number sequences, error handling, weighbridge API key filter
 frontend/src
   pages/         one page per module
@@ -94,16 +95,33 @@ frontend/src
   hooks/ lib/    data loading and formatting helpers
 ```
 
+## Data model
+
+Master data lives in its own tables (`Clients`, `Products`, `Vessels`, `BagSizes`, `CostCategories`,
+`DocumentTypes`) and everything else points at it by id: files, invoices, vessel costs, documents, stock
+movements, tickets and client users. Rows in use cannot be deleted, only deactivated, so history keeps
+pointing at them. Each file has its own `FileTariffs` row; the single `Tariffs` row holds the defaults copied
+into new files plus the company's labour cost rates. A new install starts with Sulphur and Ammonium Nitrate,
+25 kg / 50 kg / 1 tonne bags, six cost categories and seven document types.
+
 ## Business rules worth knowing
 
 - **Stock ledger.** Every stock change is a `StockMovements` row. Balances, reconciliation and storage are
   derived from it, never stored separately.
-- **Storage** accrues daily on each day's closing balance after the free days, and is billed from that accrual
+- **Rates are per file.** Handling, advance %, storage, free days, dispatch tolerance and default bag size come
+  from the file's tariff. Once the advance is invoiced its % and basis are fixed; once final billing is raised
+  the handling rate is fixed too.
+- **Bag sizes.** Bagging, rebagging and outbound tickets each name a bag size; stock is kept per size and
+  bagged tonnes = bags × that size's weight. A size already used keeps its weight.
+- **Storage** accrues daily on each day's closing balance after the file's free days, and is billed from that accrual
   (`POST /api/billing/files/{fileNo}/storage`).
 - **Final billing** = balance % on actual received + true-up of the advance. If that comes out negative it is
   raised as a credit note.
-- **Dispatch** is checked against bags in stock, the release order's remaining bags, and the weight tolerance
+- **Confirming tickets is per vessel.** The clerk picks the vessel; every selected ticket must belong to a
+  file on that vessel. Dispatch is checked against bags of that size in stock and the file's weight tolerance
   (outside tolerance needs supervisor approval).
+- **Sample tickets.** With `WEIGHBRIDGE_SIMULATOR=true`, supervisors and managers can create sample inbound
+  and outbound tickets for a chosen file (and bag size) on the Weighbridge page, for training and testing.
 - **Closing bagging** with bulk still on hand returns `409 bulk_remaining`; the UI asks, then retries with `force=true`.
   Nothing changes on a refused close.
 - **File edits.** The client is locked once a file has invoices; BL quantities are locked once bagging is closed
@@ -121,11 +139,12 @@ Content-Type: application/json
 
 { "ticketNo": "WB-IN-18820", "apiRef": "API-7F3A30", "direction": "INBOUND",
   "vehicle": "T 655 DLZ", "driver": "J. Mushi", "fileNo": "ORI-26-0431",
-  "releaseOrder": null, "bags": null, "grossKg": 44720, "tareKg": 15020,
+  "bags": null, "bagSizeKg": null, "grossKg": 44720, "tareKg": 15020,
   "weighedAt": "2026-11-23T11:48:00+03:00" }
 ```
 
-Duplicate `ticketNo` or `apiRef` → `409`. Outbound tickets need `releaseOrder` and `bags`.
+Duplicate `ticketNo` or `apiRef` → `409`. Outbound tickets need `bags` and `bagSizeKg` (25, 50 or 1000, or
+any size set up under Master data).
 
 ## Not built yet
 

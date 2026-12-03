@@ -29,6 +29,7 @@ public static class Permissions
     public const string ManageCosts = "ManageCosts";
     public const string ManageTariffs = "ManageTariffs";
     public const string ManageUsers = "ManageUsers";
+    public const string ManageMasterData = "ManageMasterData";
     public const string ViewPortal = "ViewPortal";
 
     private static readonly UserRole[] AllStaff = [Admin, OperationsManager, DocumentationOfficer, StoresClerk, DispatchClerk, Supervisor, FinanceOfficer];
@@ -48,7 +49,8 @@ public static class Permissions
         [ManageCosts] = [Admin, OperationsManager, FinanceOfficer],
         [ManageTariffs] = [Admin, OperationsManager],
         [ManageUsers] = [Admin],
-        [ViewPortal] = [.. AllStaff, Client],
+        [ManageMasterData] = [Admin, OperationsManager, DocumentationOfficer],
+        [ViewPortal] = [.. AllStaff, UserRole.Client],
     };
 
     public static bool Has(UserRole role, string permission) => Map.TryGetValue(permission, out var roles) && roles.Contains(role);
@@ -67,7 +69,7 @@ public static class Permissions
 public static class AuthClaims
 {
     public const string DisplayName = "oriento:name";
-    public const string Client = "oriento:client";
+    public const string ClientId = "oriento:clientid";
     public const string Stamp = "oriento:stamp";
     public const string MustChange = "oriento:mustchange";
 
@@ -78,13 +80,13 @@ public static class AuthClaims
         new Claim(ClaimTypes.Role, u.Role.ToString()),
         new Claim(DisplayName, u.DisplayName),
         new Claim(Stamp, u.SecurityStamp.ToString()),
-        .. u.ClientName is null ? Array.Empty<Claim>() : [new Claim(Client, u.ClientName)],
+        .. u.ClientId is null ? Array.Empty<Claim>() : [new Claim(ClientId, u.ClientId.Value.ToString())],
         .. u.MustChangePassword ? [new Claim(MustChange, "1")] : Array.Empty<Claim>(),
     ], CookieAuthenticationDefaults.AuthenticationScheme));
 
     public static int UserId(this ClaimsPrincipal p) => int.Parse(p.FindFirstValue(ClaimTypes.NameIdentifier) ?? "0");
     public static string DisplayNameOf(this ClaimsPrincipal p) => p.FindFirstValue(DisplayName) ?? p.Identity?.Name ?? "Unknown";
-    public static string? ClientOf(this ClaimsPrincipal p) => p.FindFirstValue(Client);
+    public static int? ClientIdOf(this ClaimsPrincipal p) => int.TryParse(p.FindFirstValue(ClientId), out var id) ? id : null;
     public static UserRole RoleOf(this ClaimsPrincipal p) => Enum.TryParse<UserRole>(p.FindFirstValue(ClaimTypes.Role), out var r) ? r : UserRole.Client;
     public static bool Can(this ClaimsPrincipal p, string permission) => Permissions.Has(p.RoleOf(), permission);
 }
@@ -112,7 +114,7 @@ public class SessionValidator : CookieAuthenticationEvents
             return;
         }
         // Role, name or client changed by an admin: refresh the cookie in place.
-        if (u.Role != p.RoleOf() || u.DisplayName != p.DisplayNameOf() || u.ClientName != p.ClientOf() || u.MustChangePassword != p.HasClaim(c => c.Type == AuthClaims.MustChange))
+        if (u.Role != p.RoleOf() || u.DisplayName != p.DisplayNameOf() || u.ClientId != p.ClientIdOf() || u.MustChangePassword != p.HasClaim(c => c.Type == AuthClaims.MustChange))
         {
             ctx.ReplacePrincipal(AuthClaims.Principal(u));
             ctx.ShouldRenew = true;

@@ -8,8 +8,9 @@ public class AppUser
     public string DisplayName { get; set; } = "";
     public string PasswordHash { get; set; } = "";
     public UserRole Role { get; set; }
-    /// <summary>For <see cref="UserRole.Client"/> users: the client name their portal is limited to.</summary>
-    public string? ClientName { get; set; }
+    /// <summary>For <see cref="UserRole.Client"/> users: the client their portal is limited to.</summary>
+    public int? ClientId { get; set; }
+    public Client? Client { get; set; }
     public bool IsActive { get; set; } = true;
     public bool MustChangePassword { get; set; }
     /// <summary>Bumped on password change, reset or deactivation; sessions issued before it are rejected.</summary>

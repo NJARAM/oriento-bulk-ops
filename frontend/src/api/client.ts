@@ -56,6 +56,20 @@ const q = (params: Record<string, string | undefined>) => {
 }
 const enc = encodeURIComponent
 
+/** CRUD for one master-data list under /api/master/{path}. */
+const master = <Row, Save>(path: string) => ({
+  list: () => get<Row[]>(`/master/${path}`),
+  create: (r: Save) => post<Row>(`/master/${path}`, r),
+  update: (id: number, r: Save) => put<Row>(`/master/${path}/${id}`, r),
+  remove: (id: number) => del(`/master/${path}/${id}`),
+})
+
+export type SaveClient = Omit<T.ClientRow, 'id' | 'inUse'>
+export type SaveProduct = Omit<T.ProductRow, 'id' | 'inUse'>
+export type SaveVessel = Omit<T.VesselRow, 'id' | 'inUse'>
+export type SaveBagSize = Omit<T.BagSizeRow, 'id' | 'inUse'>
+export type SaveNamed = Omit<T.MasterRow, 'id' | 'inUse'>
+
 export const api = {
   auth: {
     login: (username: string, password: string) => post<T.Me>('/auth/login', { username, password }),
@@ -67,9 +81,18 @@ export const api = {
   users: {
     list: () => get<T.User[]>('/users'),
     roles: () => get<T.RoleInfo[]>('/users/roles'),
-    create: (u: { username: string; displayName: string; role: T.UserRole; clientName: string | null; password: string }) => post<T.User>('/users', u),
-    update: (id: number, u: { displayName: string; role: T.UserRole; clientName: string | null; isActive: boolean }) => put<T.User>(`/users/${id}`, u),
+    create: (u: { username: string; displayName: string; role: T.UserRole; clientId: number | null; password: string }) => post<T.User>('/users', u),
+    update: (id: number, u: { displayName: string; role: T.UserRole; clientId: number | null; isActive: boolean }) => put<T.User>(`/users/${id}`, u),
     resetPassword: (id: number, newPassword: string) => post<T.User>(`/users/${id}/reset-password`, { newPassword }),
+  },
+
+  master: {
+    clients: master<T.ClientRow, SaveClient>('clients'),
+    products: master<T.ProductRow, SaveProduct>('products'),
+    vessels: master<T.VesselRow, SaveVessel>('vessels'),
+    bagSizes: master<T.BagSizeRow, SaveBagSize>('bag-sizes'),
+    costCategories: master<T.MasterRow, SaveNamed>('cost-categories'),
+    documentTypes: master<T.MasterRow, SaveNamed>('document-types'),
   },
 
   dashboard: () => get<T.Dashboard>('/dashboard'),
@@ -79,9 +102,6 @@ export const api = {
     list: () => get<T.CargoFile[]>('/files'),
     create: (r: T.SaveFileRequest) => post<T.SaveFileResult>('/files', r),
     update: (no: string, r: T.SaveFileRequest) => put<T.SaveFileResult>(`/files/${enc(no)}`, r),
-    releaseOrders: (no?: string) => get<T.ReleaseOrder[]>(`/release-orders${q({ fileNo: no })}`),
-    addReleaseOrder: (no: string, authorisedBags: number, destination?: string) =>
-      post<T.ReleaseOrder>(`/files/${enc(no)}/release-orders`, { authorisedBags, destination }),
   },
 
   documents: {
@@ -92,9 +112,10 @@ export const api = {
 
   weighbridge: {
     summary: () => get<T.TicketSummary>('/weighbridge/summary'),
-    tickets: (direction?: T.TicketDirection, status?: T.TicketStatus) => get<T.Ticket[]>(`/weighbridge/tickets${q({ direction, status })}`),
-    simulate: (direction: T.TicketDirection) => post<T.Ticket>(`/weighbridge/simulate${q({ direction })}`),
-    confirm: (ticketNos: string[]) => post<T.ConfirmResult>('/weighbridge/confirm', { ticketNos }),
+    tickets: (direction?: T.TicketDirection, status?: T.TicketStatus, vesselId?: number) =>
+      get<T.Ticket[]>(`/weighbridge/tickets${q({ direction, status, vesselId: vesselId ? String(vesselId) : undefined })}`),
+    simulate: (direction: T.TicketDirection, fileNo?: string, bagSizeId?: number) => post<T.Ticket>('/weighbridge/simulate', { direction, fileNo: fileNo || null, bagSizeId: bagSizeId || null }),
+    confirm: (ticketNos: string[], vesselId: number) => post<T.ConfirmResult>('/weighbridge/confirm', { ticketNos, vesselId }),
     reject: (no: string, reason: string) => post<T.Ticket>(`/weighbridge/tickets/${enc(no)}/reject`, { reason }),
     approveVariance: (no: string) => post<T.Ticket>(`/weighbridge/tickets/${enc(no)}/approve-variance`),
   },
@@ -102,8 +123,8 @@ export const api = {
   stock: {
     list: () => get<T.StockRow[]>('/stock'),
     movements: (no: string) => get<T.Movement[]>(`/stock/${enc(no)}/movements`),
-    bagging: (fileNo: string, bulkMt: number, bags: number) => post<T.Movement>('/stock/bagging', { fileNo, bulkMt, bags }),
-    rebagging: (fileNo: string, tornBags: number, rebaggedBags: number) => post<T.Movement>('/stock/rebagging', { fileNo, tornBags, rebaggedBags }),
+    bagging: (fileNo: string, bagSizeId: number, bulkMt: number, bags: number) => post<T.Movement>('/stock/bagging', { fileNo, bagSizeId, bulkMt, bags }),
+    rebagging: (fileNo: string, bagSizeId: number, tornBags: number, rebaggedBags: number) => post<T.Movement>('/stock/rebagging', { fileNo, bagSizeId, tornBags, rebaggedBags }),
     closeBagging: (no: string, force = false) => post<{ receivedMt: number }>(`/stock/${enc(no)}/close-bagging${q({ force: force ? 'true' : undefined })}`),
   },
 
@@ -116,23 +137,24 @@ export const api = {
     reimbursables: () => get<T.Reimbursable[]>('/billing/reimbursables'),
     addReimbursable: (fileNo: string, description: string, amount: number) => post<T.Reimbursable>('/billing/reimbursables', { fileNo, description, amount }),
     recharge: (id: number) => post<T.Invoice>(`/billing/reimbursables/${id}/recharge`),
-    journals: () => get<T.Journal[]>('/billing/journals'),
   },
 
   pnl: {
     overview: () => get<T.PnlOverview>('/vessel-pnl'),
-    addCost: (vessel: string, category: string, description: string, amount: number) =>
-      post<T.VesselCost>('/vessel-pnl/costs', { vessel, category, description, amount }),
+    addCost: (vesselId: number, costCategoryId: number, description: string, amount: number) =>
+      post<T.VesselCost>('/vessel-pnl/costs', { vesselId, costCategoryId, description, amount }),
     deleteCost: (id: number) => del(`/vessel-pnl/costs/${id}`),
   },
 
   portal: {
-    clients: () => get<string[]>('/portal/clients'),
-    get: (client: string) => get<T.Portal>(`/portal${q({ client })}`),
+    clients: () => get<T.Option[]>('/portal/clients'),
+    get: (clientId: number) => get<T.Portal>(`/portal${q({ clientId: String(clientId) })}`),
   },
 
   tariffs: {
-    get: () => get<T.Tariff>('/tariffs'),
-    save: (t: T.Tariff) => put<T.Tariff>('/tariffs', t),
+    files: () => get<T.FileTariff[]>('/tariffs/files'),
+    saveFile: (fileNo: string, r: T.FileTariffRates) => put<T.FileTariff>(`/tariffs/files/${enc(fileNo)}`, r),
+    defaults: () => get<T.TariffDefaults>('/tariffs/defaults'),
+    saveDefaults: (d: T.TariffDefaults) => put<T.TariffDefaults>('/tariffs/defaults', d),
   },
 }

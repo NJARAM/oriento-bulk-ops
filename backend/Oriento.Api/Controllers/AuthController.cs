@@ -25,7 +25,7 @@ public class AuthController(AppDbContext db, IPasswordHasher<AppUser> hasher) : 
     public async Task<MeDto> Login(LoginRequest r, CancellationToken ct)
     {
         var name = r.Username.Trim().ToLowerInvariant();
-        var u = await db.Users.SingleOrDefaultAsync(x => x.Username == name, ct);
+        var u = await db.Users.Include(x => x.Client).SingleOrDefaultAsync(x => x.Username == name, ct);
         if (u is null)
         {
             // Spend the same time as a real check so usernames cannot be probed by timing.
@@ -89,11 +89,11 @@ public class AuthController(AppDbContext db, IPasswordHasher<AppUser> hasher) : 
     private async Task<AppUser> LoadSelfAsync(CancellationToken ct)
     {
         var id = User.UserId();
-        return await db.Users.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new DomainException("Session expired.", StatusCodes.Status401Unauthorized);
+        return await db.Users.Include(x => x.Client).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new DomainException("Session expired.", StatusCodes.Status401Unauthorized);
     }
 
     private static MeDto ToMe(AppUser u) =>
-        new(u.Id, u.Username, u.DisplayName, u.Role, u.ClientName, u.MustChangePassword, Permissions.For(u.Role));
+        new(u.Id, u.Username, u.DisplayName, u.Role, u.ClientId, u.Client?.Name, u.MustChangePassword, Permissions.For(u.Role));
 
     private static readonly string DummyHash = new PasswordHasher<AppUser>().HashPassword(new AppUser(), Guid.NewGuid().ToString());
 }

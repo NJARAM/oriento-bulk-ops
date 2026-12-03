@@ -116,6 +116,7 @@ using (var scope = app.Services.CreateScope())
         try
         {
             await db.Database.MigrateAsync();
+            await MasterDataSeeder.EnsureAsync(db);
             if (app.Configuration.GetValue("Seed:SampleData", true)) await DbSeeder.SeedAsync(db);
             await UserSeeder.EnsureAsync(db, app.Configuration, sp.GetRequiredService<IPasswordHasher<AppUser>>(), log);
             break;

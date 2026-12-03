@@ -15,7 +15,7 @@ export default function DashboardPage() {
             <div className="grid g4">
               <Kpi value={f0(d.dischargedMt)} label={`MT discharged of ${f0(d.manifestMt)} MT manifested`} />
               <Kpi value={f0(d.bulkOnHandMt)} label="MT bulk stock on hand" />
-              <Kpi value={f0(d.bagsOnHand)} label={`bags in stock (${d.bagKg} kg)`} />
+              <Kpi value={f0(d.bagsOnHand)} label={`bags in stock · ${f0(d.baggedOnHandMt)} MT`} />
               <Kpi value={usdShort(d.billingReady)} label="billing ready to raise" hot />
             </div>
 

@@ -16,7 +16,7 @@ public class UsersController(AppDbContext db, IPasswordHasher<AppUser> hasher) :
 {
     [HttpGet]
     public async Task<List<UserDto>> List(CancellationToken ct) =>
-        (await db.Users.AsNoTracking().OrderBy(u => u.Role).ThenBy(u => u.Username).ToListAsync(ct)).Select(ToDto).ToList();
+        (await db.Users.AsNoTracking().Include(u => u.Client).OrderBy(u => u.Role).ThenBy(u => u.Username).ToListAsync(ct)).Select(ToDto).ToList();
 
     /// <summary>Roles with the permissions each one holds, for the role picker.</summary>
     [HttpGet("roles")]
@@ -28,12 +28,12 @@ public class UsersController(AppDbContext db, IPasswordHasher<AppUser> hasher) :
     {
         var name = r.Username.Trim().ToLowerInvariant();
         if (await db.Users.AnyAsync(u => u.Username == name, ct)) throw DomainException.Conflict($"Username {name} is already taken.");
-        var client = ValidateClient(r.Role, r.ClientName);
+        var client = await ValidateClientAsync(r.Role, r.ClientId, ct);
         PasswordPolicy.Validate(r.Password, name);
 
         var u = new AppUser
         {
-            Username = name, DisplayName = r.DisplayName.Trim(), Role = r.Role, ClientName = client,
+            Username = name, DisplayName = r.DisplayName.Trim(), Role = r.Role, ClientId = client?.Id, Client = client,
             MustChangePassword = true // the admin knows this password; the user sets their own at first sign-in
         };
         u.PasswordHash = hasher.HashPassword(u, r.Password);
@@ -45,7 +45,7 @@ public class UsersController(AppDbContext db, IPasswordHasher<AppUser> hasher) :
     [HttpPut("{id:int}")]
     public async Task<UserDto> Update(int id, UpdateUserRequest r, CancellationToken ct)
     {
-        var u = await db.Users.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw DomainException.NotFound("User");
+        var u = await db.Users.Include(x => x.Client).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw DomainException.NotFound("User");
         var self = id == User.UserId();
         if (self && (!r.IsActive || r.Role != UserRole.Admin))
             throw DomainException.Conflict("You cannot deactivate yourself or remove your own administrator role.");
@@ -53,11 +53,12 @@ public class UsersController(AppDbContext db, IPasswordHasher<AppUser> hasher) :
             && !await db.Users.AnyAsync(x => x.Id != id && x.Role == UserRole.Admin && x.IsActive, ct))
             throw DomainException.Conflict("At least one active administrator must remain.");
 
-        var client = ValidateClient(r.Role, r.ClientName);
+        var client = await ValidateClientAsync(r.Role, r.ClientId, ct);
         if (u.IsActive && !r.IsActive) u.SecurityStamp++; // sign the user out everywhere
         u.DisplayName = r.DisplayName.Trim();
         u.Role = r.Role;
-        u.ClientName = client;
+        u.ClientId = client?.Id;
+        u.Client = client;
         u.IsActive = r.IsActive;
         await db.SaveChangesAsync(ct);
         return ToDto(u);
@@ -67,7 +68,7 @@ public class UsersController(AppDbContext db, IPasswordHasher<AppUser> hasher) :
     [HttpPost("{id:int}/reset-password")]
     public async Task<UserDto> ResetPassword(int id, ResetPasswordRequest r, CancellationToken ct)
     {
-        var u = await db.Users.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw DomainException.NotFound("User");
+        var u = await db.Users.Include(x => x.Client).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw DomainException.NotFound("User");
         if (id == User.UserId()) throw new DomainException("Use Change password for your own account.");
         PasswordPolicy.Validate(r.NewPassword, u.Username);
         u.PasswordHash = hasher.HashPassword(u, r.NewPassword);
@@ -79,15 +80,15 @@ public class UsersController(AppDbContext db, IPasswordHasher<AppUser> hasher) :
         return ToDto(u);
     }
 
-    private static string? ValidateClient(UserRole role, string? clientName)
+    private async Task<Client?> ValidateClientAsync(UserRole role, int? clientId, CancellationToken ct)
     {
         if (role != UserRole.Client) return null;
-        if (string.IsNullOrWhiteSpace(clientName)) throw new DomainException("Client users must be linked to a client.");
-        return clientName.Trim();
+        if (clientId is null) throw new DomainException("Client users must be linked to a client.");
+        return await db.Clients.SingleOrDefaultAsync(c => c.Id == clientId, ct) ?? throw new DomainException("Choose a client from the client list.");
     }
 
     private static UserDto ToDto(AppUser u) =>
-        new(u.Id, u.Username, u.DisplayName, u.Role, u.ClientName, u.IsActive, u.MustChangePassword, u.CreatedAt, u.LastLoginAt);
+        new(u.Id, u.Username, u.DisplayName, u.Role, u.ClientId, u.Client?.Name, u.IsActive, u.MustChangePassword, u.CreatedAt, u.LastLoginAt);
 
     public static string Label(UserRole r) => r switch
     {

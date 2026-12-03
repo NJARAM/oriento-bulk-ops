@@ -10,6 +10,7 @@ import BillingPage from './pages/BillingPage'
 import DashboardPage from './pages/DashboardPage'
 import DocumentationPage from './pages/DocumentationPage'
 import LoginPage from './pages/LoginPage'
+import MasterDataPage from './pages/MasterDataPage'
 import NotFoundPage from './pages/NotFoundPage'
 import PortalPage from './pages/PortalPage'
 import StockPage from './pages/StockPage'
@@ -35,6 +36,7 @@ const router = createBrowserRouter([
       { path: 'vessel-pl', element: guard('Staff', <VesselPnlPage />) },
       { path: 'portal', element: guard('ViewPortal', <PortalPage />) },
       { path: 'tariffs', element: guard('Staff', <TariffsPage />) },
+      { path: 'master-data', element: guard('Staff', <MasterDataPage />) },
       { path: 'users', element: guard('ManageUsers', <UsersPage />) },
       { path: 'account', element: <AccountPage /> },
       { path: '*', element: <NotFoundPage /> },

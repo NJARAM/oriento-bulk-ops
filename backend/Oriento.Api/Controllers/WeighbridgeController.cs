@@ -11,62 +11,61 @@ namespace Oriento.Api.Controllers;
 
 [Route("api/weighbridge")]
 [Authorize(Policy = Permissions.Staff)]
-public class WeighbridgeController(AppDbContext db, WeighbridgeService weighbridge, TariffService tariffs, IClock clock, IConfiguration config) : ApiControllerBase
+public class WeighbridgeController(AppDbContext db, WeighbridgeService weighbridge, IClock clock, IConfiguration config) : ApiControllerBase
 {
+    private bool SimulatorEnabled => config.GetValue("Weighbridge:EnableSimulator", true);
+
     [HttpGet("summary")]
     public async Task<TicketSummaryDto> Summary(CancellationToken ct)
     {
-        var t = await tariffs.GetAsync(ct);
         var startOfDay = new DateTimeOffset(clock.Today.ToDateTime(TimeOnly.MinValue), clock.Now.Offset);
         return new TicketSummaryDto(
             await db.Tickets.CountAsync(x => x.Status == TicketStatus.Pending && x.Direction == TicketDirection.In, ct),
             await db.Tickets.CountAsync(x => x.Status == TicketStatus.Pending && x.Direction == TicketDirection.Out, ct),
             await db.Tickets.CountAsync(x => x.Status == TicketStatus.Confirmed && x.ConfirmedAt >= startOfDay, ct),
             await db.Tickets.MaxAsync(x => (DateTimeOffset?)x.WeighedAt, ct),
-            t.TolerancePct);
+            SimulatorEnabled);
     }
 
+    /// <summary>Tickets, newest first, optionally for one vessel.</summary>
     [HttpGet("tickets")]
-    public async Task<List<TicketDto>> List([FromQuery] TicketDirection? direction, [FromQuery] TicketStatus? status, CancellationToken ct)
+    public async Task<List<TicketDto>> List([FromQuery] TicketDirection? direction, [FromQuery] TicketStatus? status, [FromQuery] int? vesselId, CancellationToken ct)
     {
-        var t = await tariffs.GetAsync(ct);
-        var q = db.Tickets.AsNoTracking();
+        var q = db.Tickets.AsNoTracking().Include(t => t.BagSize).AsQueryable();
         if (direction is not null) q = q.Where(x => x.Direction == direction);
         if (status is not null) q = q.Where(x => x.Status == status);
+        if (vesselId is not null) q = q.Where(x => db.Files.Any(f => f.FileNo == x.FileNo && f.VesselId == vesselId));
         var tickets = await q.OrderByDescending(x => x.WeighedAt).Take(500).ToListAsync(ct);
         var fileNos = tickets.Select(x => x.FileNo).Distinct().ToList();
-        var files = await db.Files.AsNoTracking().Include(f => f.BillsOfLading).Where(f => fileNos.Contains(f.FileNo)).ToDictionaryAsync(f => f.FileNo, ct);
-        return tickets.Select(x => x.ToDto(files.GetValueOrDefault(x.FileNo), t)).ToList();
+        var files = await db.Files.AsNoTracking().WithDetails().Where(f => fileNos.Contains(f.FileNo)).ToDictionaryAsync(f => f.FileNo, ct);
+        return tickets.Select(x => x.ToDto(files.GetValueOrDefault(x.FileNo))).ToList();
     }
 
     /// <summary>
     /// Ingest endpoint for the weighbridge system. Requires the <c>X-Api-Key</c> header.
-    /// Duplicate ticket numbers or API references are rejected with 409.
+    /// Outbound tickets carry <c>bags</c> and <c>bagSizeKg</c>. Duplicate ticket numbers or API references get 409.
     /// </summary>
     [HttpPost("tickets")]
     [AllowAnonymous]
     [WeighbridgeApiKey]
-    public async Task<ActionResult<TicketDto>> Ingest(TicketIngestRequest request, CancellationToken ct)
-    {
-        var ticket = await weighbridge.IngestAsync(request, ct);
-        return await ToDtoAsync(ticket, ct);
-    }
+    public async Task<ActionResult<TicketDto>> Ingest(TicketIngestRequest request, CancellationToken ct) =>
+        await ToDtoAsync(await weighbridge.IngestAsync(request, ct), ct);
 
-    /// <summary>Demo stand-in for the weighbridge feed (disabled when Weighbridge:EnableSimulator is false).</summary>
+    /// <summary>Sample ticket for training and demos (turned off when Weighbridge:EnableSimulator is false).</summary>
     [HttpPost("simulate")]
     [Authorize(Policy = Permissions.SimulateTickets)]
-    public async Task<ActionResult<TicketDto>> Simulate([FromQuery] TicketDirection direction, CancellationToken ct)
+    public async Task<ActionResult<TicketDto>> Simulate(SimulateTicketRequest request, CancellationToken ct)
     {
-        if (!config.GetValue("Weighbridge:EnableSimulator", true)) return NotFound();
-        return await ToDtoAsync(await weighbridge.SimulateAsync(direction, ct), ct);
+        if (!SimulatorEnabled) throw new DomainException("Ticket simulation is turned off on this server (WEIGHBRIDGE_SIMULATOR=false).", StatusCodes.Status403Forbidden);
+        return await ToDtoAsync(await weighbridge.SimulateAsync(request, ct), ct);
     }
 
-    /// <summary>Inbound tickets need ConfirmInbound (stores); outbound need ConfirmOutbound (dispatch).</summary>
+    /// <summary>Confirms tickets for one vessel. Inbound needs ConfirmInbound (stores); outbound needs ConfirmOutbound (dispatch).</summary>
     [HttpPost("confirm")]
     public async Task<ConfirmResult> Confirm(ConfirmTicketsRequest request, CancellationToken ct)
     {
         await EnsureMayActOnAsync(request.TicketNos, "confirm", ct);
-        return await weighbridge.ConfirmAsync(request.TicketNos, CurrentUser, ct);
+        return await weighbridge.ConfirmAsync(request.TicketNos, request.VesselId, CurrentUser, ct);
     }
 
     [HttpPost("tickets/{ticketNo}/reject")]
@@ -75,6 +74,11 @@ public class WeighbridgeController(AppDbContext db, WeighbridgeService weighbrid
         await EnsureMayActOnAsync([ticketNo], "reject", ct);
         return await ToDtoAsync(await weighbridge.RejectAsync(ticketNo, request.Reason, CurrentUser, ct), ct);
     }
+
+    [HttpPost("tickets/{ticketNo}/approve-variance")]
+    [Authorize(Policy = Permissions.ApproveVariance)]
+    public async Task<TicketDto> ApproveVariance(string ticketNo, CancellationToken ct) =>
+        await ToDtoAsync(await weighbridge.ApproveVarianceAsync(ticketNo, CurrentUser, ct), ct);
 
     private async Task EnsureMayActOnAsync(IReadOnlyCollection<string> ticketNos, string verb, CancellationToken ct)
     {
@@ -85,14 +89,11 @@ public class WeighbridgeController(AppDbContext db, WeighbridgeService weighbrid
             throw Forbidden($"Your role cannot {verb} outbound tickets.");
     }
 
-    [HttpPost("tickets/{ticketNo}/approve-variance")]
-    [Authorize(Policy = Permissions.ApproveVariance)]
-    public async Task<TicketDto> ApproveVariance(string ticketNo, CancellationToken ct) =>
-        await ToDtoAsync(await weighbridge.ApproveVarianceAsync(ticketNo, CurrentUser, ct), ct);
-
     private async Task<TicketDto> ToDtoAsync(WeighbridgeTicket ticket, CancellationToken ct)
     {
-        var file = await db.Files.AsNoTracking().Include(f => f.BillsOfLading).SingleOrDefaultAsync(f => f.FileNo == ticket.FileNo, ct);
-        return ticket.ToDto(file, await tariffs.GetAsync(ct));
+        if (ticket.BagSizeId is int id && ticket.BagSize is null)
+            ticket.BagSize = await db.BagSizes.AsNoTracking().SingleOrDefaultAsync(b => b.Id == id, ct);
+        var file = await db.Files.AsNoTracking().WithDetails().SingleOrDefaultAsync(f => f.FileNo == ticket.FileNo, ct);
+        return ticket.ToDto(file);
     }
 }

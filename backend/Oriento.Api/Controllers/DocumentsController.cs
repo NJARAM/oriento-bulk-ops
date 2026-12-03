@@ -19,7 +19,7 @@ public class DocumentsController(AppDbContext db, IConfiguration config) : ApiCo
     [Authorize(Policy = Permissions.Staff)]
     public async Task<List<DocumentDto>> List([FromQuery] string? fileNo, CancellationToken ct)
     {
-        var q = db.Documents.AsNoTracking();
+        IQueryable<CargoDocument> q = db.Documents.AsNoTracking().Include(d => d.DocumentType);
         if (!string.IsNullOrWhiteSpace(fileNo)) q = q.Where(d => d.FileNo == fileNo);
         return (await q.OrderByDescending(d => d.UploadedAt).ToListAsync(ct)).Select(d => d.ToDto()).ToList();
     }
@@ -27,11 +27,13 @@ public class DocumentsController(AppDbContext db, IConfiguration config) : ApiCo
     [HttpPost]
     [Authorize(Policy = Permissions.ManageFiles)]
     [RequestSizeLimit(MaxBytes)]
-    public async Task<ActionResult<DocumentDto>> Upload([FromForm] string fileNo, [FromForm] string type, [FromForm] string? blNo, IFormFile? file, CancellationToken ct)
+    public async Task<ActionResult<DocumentDto>> Upload([FromForm] string fileNo, [FromForm] int documentTypeId, [FromForm] string? blNo, IFormFile? file, CancellationToken ct)
     {
         var cargo = await db.Files.Include(f => f.BillsOfLading).SingleOrDefaultAsync(f => f.FileNo == fileNo, ct)
                     ?? throw DomainException.NotFound($"File {fileNo}");
-        if (!DocumentTypes.All.Contains(type)) throw new DomainException($"Unknown document type '{type}'.");
+        var type = await db.DocumentTypes.SingleOrDefaultAsync(t => t.Id == documentTypeId, ct)
+                   ?? throw new DomainException("Choose a document type.");
+        if (!type.IsActive) throw new DomainException($"Document type {type.Name} is no longer in use.");
         if (!string.IsNullOrWhiteSpace(blNo) && cargo.BillsOfLading.All(b => b.BlNo != blNo))
             throw new DomainException($"BL {blNo} is not on file {fileNo}.");
         if (file is null || file.Length == 0) throw new DomainException("Choose a file to upload.");
@@ -44,7 +46,7 @@ public class DocumentsController(AppDbContext db, IConfiguration config) : ApiCo
 
         var doc = new CargoDocument
         {
-            FileNo = fileNo, BlNo = string.IsNullOrWhiteSpace(blNo) ? null : blNo, Type = type,
+            FileNo = fileNo, BlNo = string.IsNullOrWhiteSpace(blNo) ? null : blNo, DocumentTypeId = type.Id, DocumentType = type,
             FileName = Path.GetFileName(file.FileName), StoredName = stored, ContentType = file.ContentType, SizeBytes = file.Length
         };
         db.Documents.Add(doc);
@@ -60,9 +62,9 @@ public class DocumentsController(AppDbContext db, IConfiguration config) : ApiCo
         var d = await db.Documents.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw DomainException.NotFound("Document");
         if (!User.Can(Permissions.Staff))
         {
-            var client = User.ClientOf();
+            var clientId = User.ClientIdOf();
             // Same answer as a missing document, so clients cannot probe other clients' ids.
-            if (client is null || !await db.Files.AnyAsync(f => f.FileNo == d.FileNo && f.Client == client, ct))
+            if (clientId is null || !await db.Files.AnyAsync(f => f.FileNo == d.FileNo && f.ClientId == clientId, ct))
                 throw DomainException.NotFound("Document");
         }
         if (d.StoredName is null) throw DomainException.NotFound($"The scanned copy of {d.FileName}");

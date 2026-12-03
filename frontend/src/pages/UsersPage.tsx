@@ -10,17 +10,17 @@ const permLabel: Record<string, string> = {
   Staff: 'Operations console', ManageFiles: 'Files & documents', ConfirmInbound: 'Confirm inbound', ConfirmOutbound: 'Confirm dispatch',
   SimulateTickets: 'Simulate tickets', ApproveVariance: 'Approve variance', PostBagging: 'Bagging', PostRebagging: 'Rebagging',
   CloseBagging: 'Close bagging', ManageBilling: 'Billing', ManageCosts: 'Vessel costs', ManageTariffs: 'Tariffs', ManageUsers: 'Users',
-  ViewPortal: 'Client portal',
+  ManageMasterData: 'Master data', ViewPortal: 'Client portal',
 }
 
-interface Draft { id: number | null; username: string; displayName: string; role: UserRole; clientName: string; isActive: boolean; password: string }
-const blank: Draft = { id: null, username: '', displayName: '', role: 'StoresClerk', clientName: '', isActive: true, password: '' }
+interface Draft { id: number | null; username: string; displayName: string; role: UserRole; clientId: number; isActive: boolean; password: string }
+const blank: Draft = { id: null, username: '', displayName: '', role: 'StoresClerk', clientId: 0, isActive: true, password: '' }
 
 export default function UsersPage() {
   const { me } = useAuth()
   const users = useApi(api.users.list)
   const roles = useApi(api.users.roles)
-  const clients = useApi(api.portal.clients)
+  const clients = useApi(api.lookups)
   const { run, busy } = useAction()
   const [draft, setDraft] = useState<Draft | null>(null)
   const [resetFor, setResetFor] = useState<User | null>(null)
@@ -28,10 +28,10 @@ export default function UsersPage() {
 
   const save = async () => {
     if (!draft) return
-    const client = draft.role === 'Client' ? draft.clientName : null
+    const client = draft.role === 'Client' && draft.clientId ? draft.clientId : null
     const ok = draft.id === null
-      ? await run(() => api.users.create({ username: draft.username, displayName: draft.displayName, role: draft.role, clientName: client, password: draft.password }), u => `User ${u.username} created; they must change the password at first sign-in`)
-      : await run(() => api.users.update(draft.id!, { displayName: draft.displayName, role: draft.role, clientName: client, isActive: draft.isActive }), u => `User ${u.username} updated`)
+      ? await run(() => api.users.create({ username: draft.username, displayName: draft.displayName, role: draft.role, clientId: client, password: draft.password }), u => `User ${u.username} created; they must change the password at first sign-in`)
+      : await run(() => api.users.update(draft.id!, { displayName: draft.displayName, role: draft.role, clientId: client, isActive: draft.isActive }), u => `User ${u.username} updated`)
     if (ok) setDraft(null)
   }
   const reset = async () => {
@@ -63,7 +63,7 @@ export default function UsersPage() {
                       <td>{u.isActive ? <Pill tone="ok">Active</Pill> : <Pill>Disabled</Pill>} {u.mustChangePassword && <Pill tone="warn">Temp password</Pill>}</td>
                       <td>{stamp(u.lastLoginAt)}</td>
                       <td className="nw">
-                        <button className="gh" onClick={() => setDraft({ id: u.id, username: u.username, displayName: u.displayName, role: u.role, clientName: u.clientName ?? '', isActive: u.isActive, password: '' })}>Edit</button>{' '}
+                        <button className="gh" onClick={() => setDraft({ id: u.id, username: u.username, displayName: u.displayName, role: u.role, clientId: u.clientId ?? 0, isActive: u.isActive, password: '' })}>Edit</button>{' '}
                         {u.id !== me?.id && <button className="gh" onClick={() => { setResetFor(u); setTempPwd('') }}>Reset password</button>}
                       </td>
                     </tr>
@@ -90,8 +90,10 @@ export default function UsersPage() {
             </div>
             {draft.role === 'Client' && (
               <div><label htmlFor="cl">Client</label>
-                <input id="cl" list="clientList" value={draft.clientName} onChange={e => set({ clientName: e.target.value })} />
-                <datalist id="clientList">{(clients.data ?? []).map(c => <option key={c} value={c} />)}</datalist>
+                <select id="cl" value={draft.clientId || ''} onChange={e => set({ clientId: Number(e.target.value) })}>
+                  <option value="">Choose a client…</option>
+                  {(clients.data?.clients ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
               </div>
             )}
             {draft.id === null

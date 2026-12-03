@@ -10,7 +10,9 @@ public class Invoice
     /// <summary>Always positive. A credit note reduces what the client owes.</summary>
     public decimal Amount { get; set; }
     public DateOnly IssuedOn { get; set; }
-    public string Client { get; set; } = "";
+    /// <summary>Client billed; fixed once the file has invoices.</summary>
+    public int ClientId { get; set; }
+    public Client? Client { get; set; }
 
     public decimal SignedAmount => Kind == InvoiceKind.CreditNote ? -Amount : Amount;
 }
@@ -48,14 +50,19 @@ public class ReimbursableCost
 public class VesselCost
 {
     public int Id { get; set; }
-    public string Vessel { get; set; } = "";
-    public string Category { get; set; } = "";
+    public int VesselId { get; set; }
+    public Vessel? Vessel { get; set; }
+    public int CostCategoryId { get; set; }
+    public CostCategory? CostCategory { get; set; }
     public string Description { get; set; } = "";
     public decimal Amount { get; set; }
     public DateOnly PostedOn { get; set; }
 }
 
-/// <summary>Single-row table of tariffs, billing rules and cost rates.</summary>
+/// <summary>
+/// Single row: the default rates copied into each new file's <see cref="FileTariff"/>, and the company's
+/// own direct-cost rates used by the vessel P&amp;L. Changing a default does not change existing files.
+/// </summary>
 public class Tariff
 {
     public int Id { get; set; } = 1;
@@ -65,27 +72,27 @@ public class Tariff
     public bool TrueUp { get; set; } = true;
     public decimal StorageRate { get; set; } = 0.10m;
     public int FreeDays { get; set; } = 21;
-    public int BagKg { get; set; } = 50;
+    public int DefaultBagSizeId { get; set; }
     public decimal TolerancePct { get; set; } = 0.5m;
     public decimal DischargeLabourPerMt { get; set; } = 0.75m;
     public decimal BaggingLabourPerBag { get; set; } = 0.03m;
     public decimal RebaggingLabourPerBag { get; set; } = 0.30m;
-
-    public decimal BagMt => BagKg / 1000m;
 }
 
-public static class CostCategories
+/// <summary>Values loaded into an empty database; afterwards the lists are maintained as master data.</summary>
+public static class MasterDefaults
 {
-    public static readonly string[] All =
+    public static readonly string[] Products = ["Sulphur", "Ammonium Nitrate"];
+
+    public static readonly (string Name, int Kg)[] BagSizes = [("25 kg", 25), ("50 kg", 50), ("1 tonne", 1000)];
+
+    public static readonly string[] CostCategories =
     [
         "Equipment hire & fuel", "Consumables", "Tally & weighbridge clerks",
         "Security & yard", "Stevedoring (subcontract)", "Other direct costs"
     ];
-}
 
-public static class DocumentTypes
-{
-    public static readonly string[] All =
+    public static readonly string[] DocumentTypes =
     [
         "Bill of lading", "Cargo manifest", "Customs declaration", "Transit document (T1)",
         "Release order", "Delivery note", "Invoice"

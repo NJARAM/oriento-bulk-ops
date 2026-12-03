@@ -9,18 +9,18 @@ export default function PortalPage() {
   const clients = useApi(api.portal.clients)
   const { me, can } = useAuth()
   const staff = can('Staff')
-  const [client, setClient] = useState('')
-  const current = client || clients.data?.[0] || ''
+  const [client, setClient] = useState(0)
+  const current = client || clients.data?.[0]?.id || 0
   const portal = useApi(() => current ? api.portal.get(current) : Promise.resolve(undefined), [current])
 
   return (
     <>
-      <PageHeader title={staff ? 'Client portal' : `${me?.clientName ?? ''} · cargo`} sub={staff ? 'What a client sees after signing in: only their own cargo, stock, invoices and documents.' : 'Your cargo, stock, invoices and documents at Oriento.'} />
+      <PageHeader title={staff ? 'Client portal' : `${portal.data?.client ?? me?.clientName ?? ''} · cargo`} sub={staff ? 'What a client sees after signing in: only their own cargo, stock, invoices and documents.' : 'Your cargo, stock, invoices and documents at Oriento.'} />
       {staff && <div className="row" style={{ maxWidth: 420, marginBottom: 16 }}>
         <div>
           <label htmlFor="pc">Viewing as</label>
-          <select id="pc" value={current} onChange={e => setClient(e.target.value)}>
-            {(clients.data ?? []).map(c => <option key={c}>{c}</option>)}
+          <select id="pc" value={current} onChange={e => setClient(Number(e.target.value))}>
+            {(clients.data ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
       </div>}

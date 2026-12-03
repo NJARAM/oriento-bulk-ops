@@ -9,7 +9,7 @@ using Oriento.Api.Services;
 
 namespace Oriento.Api.Controllers;
 
-/// <summary>Gross profit per vessel call and the direct costs posted against it.</summary>
+/// <summary>Gross profit per vessel and the direct costs posted against it by category.</summary>
 [Route("api/vessel-pnl")]
 [Authorize(Policy = Permissions.Staff)]
 public class VesselPnlController(AppDbContext db, PnlService pnl, IClock clock) : ApiControllerBase
@@ -20,28 +20,25 @@ public class VesselPnlController(AppDbContext db, PnlService pnl, IClock clock) 
         var all = await pnl.GetAllAsync(ct);
         var r = all.Sum(v => v.TotalRevenue);
         var c = all.Sum(v => v.TotalCost);
-        return new PnlOverviewDto(r, c, r - c, r == 0 ? 0 : Math.Round((r - c) / r * 100, 2), all, CostCategories.All);
+        return new PnlOverviewDto(r, c, r - c, r == 0 ? 0 : Math.Round((r - c) / r * 100, 2), all);
     }
-
-    /// <summary>One vessel. The name goes in the query string because vessel names contain spaces.</summary>
-    [HttpGet("vessel")]
-    public Task<VesselPnlDto> Vessel([FromQuery] string name, CancellationToken ct) => pnl.GetAsync(name, ct);
 
     [HttpPost("costs")]
     [Authorize(Policy = Permissions.ManageCosts)]
     public async Task<VesselCostDto> AddCost(CreateVesselCostRequest request, CancellationToken ct)
     {
-        if (!CostCategories.All.Contains(request.Category)) throw new DomainException($"Unknown cost category '{request.Category}'.");
-        if (!await db.Files.AnyAsync(f => f.Vessel == request.Vessel, ct)) throw new DomainException($"No file is open for vessel {request.Vessel}.");
+        var vessel = await db.Vessels.AsNoTracking().SingleOrDefaultAsync(v => v.Id == request.VesselId, ct) ?? throw DomainException.NotFound("Vessel");
+        var cat = await db.CostCategories.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.CostCategoryId, ct) ?? throw DomainException.NotFound("Cost category");
+        if (!cat.IsActive) throw new DomainException($"Cost category {cat.Name} is no longer in use.");
         var c = new VesselCost
         {
-            Vessel = request.Vessel, Category = request.Category,
+            VesselId = vessel.Id, CostCategoryId = cat.Id,
             Description = string.IsNullOrWhiteSpace(request.Description) ? "Cost" : request.Description.Trim(),
             Amount = Money.R2(request.Amount), PostedOn = clock.Today
         };
         db.VesselCosts.Add(c);
         await db.SaveChangesAsync(ct);
-        return new VesselCostDto(c.Id, c.Vessel, c.Category, c.Description, c.Amount, c.PostedOn);
+        return new VesselCostDto(c.Id, vessel.Id, vessel.Name, cat.Id, cat.Name, c.Description, c.Amount, c.PostedOn);
     }
 
     [HttpDelete("costs/{id:int}")]
