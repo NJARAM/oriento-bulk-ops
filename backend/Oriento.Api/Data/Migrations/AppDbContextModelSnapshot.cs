@@ -372,6 +372,13 @@ namespace Oriento.Api.Data.Migrations
                     b.Property<int>("AdvancePct")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<int>("DefaultBagSizeId")
                         .HasColumnType("integer");
 
@@ -381,6 +388,12 @@ namespace Oriento.Api.Data.Migrations
                     b.Property<decimal>("HandlingRate")
                         .HasPrecision(18, 3)
                         .HasColumnType("numeric(18,3)");
+
+                    b.Property<DateOnly?>("InactivatedOn")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
 
                     b.Property<decimal>("StorageRate")
                         .HasPrecision(18, 3)
@@ -619,6 +632,10 @@ namespace Oriento.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Shift")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
                     b.Property<int>("TornBags")
                         .HasColumnType("integer");
 
@@ -629,6 +646,22 @@ namespace Oriento.Api.Data.Migrations
                     b.HasIndex("FileNo", "OccurredOn");
 
                     b.ToTable("StockMovements");
+                });
+
+            modelBuilder.Entity("Oriento.Api.Domain.SystemSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("DemoTicketsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Settings");
                 });
 
             modelBuilder.Entity("Oriento.Api.Domain.Tariff", b =>
@@ -788,6 +821,9 @@ namespace Oriento.Api.Data.Migrations
                     b.Property<decimal>("GrossT")
                         .HasPrecision(18, 3)
                         .HasColumnType("numeric(18,3)");
+
+                    b.Property<bool>("IsDemo")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("RejectReason")
                         .HasColumnType("text");

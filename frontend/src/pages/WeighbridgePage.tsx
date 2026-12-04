@@ -62,6 +62,12 @@ export default function WeighbridgePage() {
         <Kpi value={s?.confirmedToday ?? '…'} label="Confirmed today" />
       </div>
 
+      {(can('SimulateTickets') || can('ManageSettings')) && s && (
+        <DemoPanel dir={dir} enabled={s.demoTicketsEnabled} pendingDemo={s.pendingDemo}
+          files={(files.data ?? []).filter(f => !vesselId || f.vesselId === vesselId)} bagSizes={lookups.data?.bagSizes ?? []}
+          onDone={t => { setDir(t.direction); if (t.vesselId && t.vesselId !== vesselId) setVesselId(t.vesselId); reset() }} />
+      )}
+
       <div className="card mt">
         <div className="row">
           <div style={{ flex: '2 1 280px' }}>
@@ -119,7 +125,7 @@ export default function WeighbridgePage() {
                             <input type="checkbox" aria-label={`Select ${t.ticketNo}`} checked={selected.has(t.ticketNo)}
                               disabled={t.needsVarianceApproval} onChange={e => toggle(t.ticketNo, e.target.checked)} />)}
                           </td>
-                          <td className="nw"><button className="link" onClick={() => setOpen(open === t.ticketNo ? null : t.ticketNo)} aria-expanded={open === t.ticketNo}>{t.ticketNo}</button><br /><span className="calc mono">{t.apiRef}</span></td>
+                          <td className="nw"><button className="link" onClick={() => setOpen(open === t.ticketNo ? null : t.ticketNo)} aria-expanded={open === t.ticketNo}>{t.ticketNo}</button>{t.isDemo && <> <Pill>Demo</Pill></>}<br /><span className="calc mono">{t.apiRef}</span></td>
                           <td className="nw">{stamp(t.weighedAt)}</td>
                           {!vesselId && <td className="nw">{t.vessel}</td>}
                           <td>{t.truck}<br /><span className="calc">{t.driver}</span></td>
@@ -196,10 +202,6 @@ export default function WeighbridgePage() {
         </div>
       </div>
 
-      {s?.simulatorEnabled && can('SimulateTickets') && (
-        <Simulator dir={dir} files={(files.data ?? []).filter(f => !vesselId || f.vesselId === vesselId)} bagSizes={lookups.data?.bagSizes ?? []}
-          onDone={t => { if (t.vesselId && t.vesselId !== vesselId) setVesselId(t.vesselId) }} />
-      )}
       <p className="note">
         The weighbridge system posts each completed weighing to <span className="mono">POST /api/weighbridge/tickets</span> with an
         <span className="mono"> X-Api-Key</span> header; outbound tickets carry <span className="mono">bags</span> and <span className="mono">bagSizeKg</span>. Duplicates are rejected by ticket number.
@@ -208,23 +210,26 @@ export default function WeighbridgePage() {
   )
 }
 
-/** Creates sample tickets through the same path as the real weighbridge feed, for training and demos. */
-function Simulator({ dir, files, bagSizes, onDone }: {
-  dir: TicketDirection; files: { fileNo: string; vessel: string; client: string; baggingClosed: boolean }[]
+/** Dummy weighbridge tickets for showing the concept and for training. They go through the same path as real tickets and are tagged "Demo". */
+function DemoPanel({ dir, enabled, pendingDemo, files, bagSizes, onDone }: {
+  dir: TicketDirection; enabled: boolean; pendingDemo: number
+  files: { fileNo: string; vessel: string; client: string; baggingClosed: boolean }[]
   bagSizes: { id: number; name: string }[]; onDone: (t: Ticket) => void
 }) {
   const { run, busy } = useAction()
+  const { can } = useAuth()
+  const [direction, setDirection] = useState<TicketDirection>(dir)
   const [fileNo, setFileNo] = useState('')
   const [bagSizeId, setBagSizeId] = useState(0)
-  const [count, setCount] = useState(1)
-  const OUT = dir === 'Out'
+  const [count, setCount] = useState(3)
+  const OUT = direction === 'Out'
   const choices = OUT ? files : files.filter(f => !f.baggingClosed)
 
-  const go = async () => {
+  const create = async () => {
     let last: Ticket | undefined
     for (let i = 0; i < count; i++) {
-      const t = await run(() => api.weighbridge.simulate(dir, fileNo || undefined, OUT ? bagSizeId || undefined : undefined),
-        i === count - 1 ? (x: Ticket) => `${count > 1 ? `${count} sample tickets created, last ` : 'Sample ticket '}${x.ticketNo} · ${x.vessel} · ${x.fileNo}` : undefined)
+      const t = await run(() => api.weighbridge.simulate(direction, fileNo || undefined, OUT ? bagSizeId || undefined : undefined),
+        i === count - 1 ? (x: Ticket) => `${count} dummy ${OUT ? 'outbound' : 'inbound'} ticket${count > 1 ? 's' : ''} created · ${x.vessel} · ${x.fileNo}` : undefined)
       if (!t) return
       last = t
     }
@@ -232,34 +237,67 @@ function Simulator({ dir, files, bagSizes, onDone }: {
   }
 
   return (
-    <div className="card mt">
-      <h3>Simulate sample {OUT ? 'outbound' : 'inbound'} tickets</h3>
-      <p className="calc" style={{ marginTop: -6 }}>
-        For training and testing. {OUT ? 'Each ticket is one truckload (about 30 t) of the chosen bag size, taken from stock on hand.' : 'Each ticket is one truck of bulk, about 28–30 t net.'} Sample tickets are then confirmed or rejected like real ones.
-      </p>
-      <div className="row">
-        <div style={{ flex: '2 1 260px' }}>
-          <label htmlFor="sf">File</label>
-          <select id="sf" value={fileNo} onChange={e => setFileNo(e.target.value)}>
-            <option value="">{OUT ? 'Any file with bags in stock' : 'The vessel discharging now'}</option>
-            {choices.map(f => <option key={f.fileNo} value={f.fileNo}>{f.fileNo} · {f.vessel} · {f.client}</option>)}
-          </select>
-        </div>
-        {OUT && (
-          <div>
-            <label htmlFor="sb">Bag size</label>
-            <select id="sb" value={bagSizeId} onChange={e => setBagSizeId(Number(e.target.value))}>
-              <option value={0}>Any in stock</option>
-              {bagSizes.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
-          </div>
+    <div className="card mt" style={{ borderStyle: 'dashed' }}>
+      <div className="row between" style={{ alignItems: 'center' }}>
+        <h3 style={{ margin: 0, flex: '1 1 auto' }}>Dummy tickets <Pill>Demo</Pill></h3>
+        {can('ManageSettings') && (
+          <label className="none" style={{ display: 'flex', gap: 8, alignItems: 'center', margin: 0, color: 'var(--ink)' }}>
+            <input type="checkbox" checked={enabled} disabled={busy}
+              onChange={e => run(() => api.weighbridge.setDemo(e.target.checked), e.target.checked ? 'Dummy tickets switched on' : 'Dummy tickets switched off')} />
+            Allow dummy tickets
+          </label>
         )}
-        <div style={{ flex: '0 1 120px' }}>
-          <label htmlFor="sc">Tickets</label>
-          <input id="sc" type="number" min={1} max={20} value={count} onChange={e => setCount(Math.min(20, Math.max(1, Number(e.target.value) || 1)))} />
-        </div>
-        <button className="gh none" disabled={busy} onClick={() => void go()}>Create sample ticket{count > 1 ? 's' : ''}</button>
       </div>
+      {!enabled ? (
+        <p className="calc">Dummy tickets are switched off. {can('ManageSettings') ? 'Tick “Allow dummy tickets” to use them.' : 'Ask an administrator to switch them on.'}</p>
+      ) : !can('SimulateTickets') ? (
+        <p className="calc">Supervisors and managers can create dummy tickets here.</p>
+      ) : (
+        <>
+          <p className="calc">
+            Create sample tickets to show how the weighbridge feed works. {OUT ? 'Each outbound ticket is one truckload (about 30 t) of a bag size taken from stock.' : 'Each inbound ticket is one truck of bulk, about 28–30 t net.'} They are tagged <b>Demo</b> and are confirmed or rejected like real tickets.
+          </p>
+          <div className="row">
+            <div style={{ flex: '0 1 170px' }}>
+              <label htmlFor="dd">Direction</label>
+              <select id="dd" value={direction} onChange={e => { setDirection(e.target.value as TicketDirection); setFileNo('') }}>
+                <option value="In">Inbound (receipt)</option>
+                <option value="Out">Outbound (dispatch)</option>
+              </select>
+            </div>
+            <div style={{ flex: '2 1 260px' }}>
+              <label htmlFor="df2">File</label>
+              <select id="df2" value={fileNo} onChange={e => setFileNo(e.target.value)}>
+                <option value="">{OUT ? 'Any file with bags in stock' : 'The vessel discharging now'}</option>
+                {choices.map(f => <option key={f.fileNo} value={f.fileNo}>{f.fileNo} · {f.vessel} · {f.client}</option>)}
+              </select>
+            </div>
+            {OUT && (
+              <div style={{ flex: '0 1 160px' }}>
+                <label htmlFor="db2">Bag size</label>
+                <select id="db2" value={bagSizeId} onChange={e => setBagSizeId(Number(e.target.value))}>
+                  <option value={0}>Any in stock</option>
+                  {bagSizes.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+              </div>
+            )}
+            <div style={{ flex: '0 1 110px' }}>
+              <label htmlFor="dc2">How many</label>
+              <input id="dc2" type="number" min={1} max={20} value={count} onChange={e => setCount(Math.min(20, Math.max(1, Number(e.target.value) || 1)))} />
+            </div>
+            <button className="co none" disabled={busy} onClick={() => void create()}>Create dummy ticket{count > 1 ? 's' : ''}</button>
+          </div>
+          {pendingDemo > 0 && (
+            <p className="calc" style={{ marginTop: 12 }}>
+              {pendingDemo} dummy ticket{pendingDemo > 1 ? 's are' : ' is'} still pending.{' '}
+              <button className="gh" style={{ minHeight: 34 }} disabled={busy}
+                onClick={() => window.confirm(`Delete ${pendingDemo} pending dummy ticket(s)? Confirmed ones are kept.`) && run(() => api.weighbridge.deleteDemo(), r => `${r.deleted} dummy ticket(s) deleted`)}>
+                Delete pending dummy tickets
+              </button>
+            </p>
+          )}
+        </>
+      )}
     </div>
   )
 }

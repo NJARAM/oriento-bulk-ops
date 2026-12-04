@@ -29,6 +29,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Tariff> Tariffs => Set<Tariff>();
 
     public DbSet<AppUser> Users => Set<AppUser>();
+    public DbSet<SystemSettings> Settings => Set<SystemSettings>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {
@@ -43,6 +44,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Properties<AdvanceBasis>().HaveConversion<string>().HaveMaxLength(16);
         b.Properties<JournalSide>().HaveConversion<string>().HaveMaxLength(4);
         b.Properties<UserRole>().HaveConversion<string>().HaveMaxLength(32);
+        b.Properties<BaggingShift>().HaveConversion<string>().HaveMaxLength(8);
     }
 
     protected override void OnModelCreating(ModelBuilder m)
@@ -93,6 +95,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasKey(x => x.FileNo);
             e.Property(x => x.FileNo).HasMaxLength(20);
             e.HasOne(x => x.DefaultBagSize).WithMany().HasForeignKey(x => x.DefaultBagSizeId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.CreatedBy).HasMaxLength(120);
         });
 
         m.Entity<WeighbridgeTicket>(e =>

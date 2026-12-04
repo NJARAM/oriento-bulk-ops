@@ -8,7 +8,7 @@ namespace Oriento.Api.Services;
 /// <summary>Warehouse transactions: bagging shifts, rebagging of torn bags, and closing bagging for a file.</summary>
 public class StockOperationsService(AppDbContext db, IClock clock, StockService stock)
 {
-    public async Task<StockMovement> PostBaggingAsync(string fileNo, int bagSizeId, decimal bulkMt, int bags, string user, CancellationToken ct = default)
+    public async Task<StockMovement> PostBaggingAsync(string fileNo, int bagSizeId, BaggingShift shift, decimal bulkMt, int bags, string user, CancellationToken ct = default)
     {
         if (bulkMt <= 0 || bags <= 0) throw new DomainException("Enter the bulk issued and the bags produced.");
         var size = await ActiveBagSizeAsync(bagSizeId, ct);
@@ -22,8 +22,8 @@ public class StockOperationsService(AppDbContext db, IClock clock, StockService 
 
         var m = new StockMovement
         {
-            FileNo = fileNo, OccurredOn = clock.Today, Kind = MovementKind.Bagging, Reference = $"Bagging shift · {size.Name}",
-            BagSizeId = size.Id, BulkToBagMt = bulkMt, BagsMade = bags, LossMt = loss, RecordedBy = user
+            FileNo = fileNo, OccurredOn = clock.Today, Kind = MovementKind.Bagging, Reference = $"Bagging · {shift} shift · {size.Name}",
+            BagSizeId = size.Id, Shift = shift, BulkToBagMt = bulkMt, BagsMade = bags, LossMt = loss, RecordedBy = user
         };
         db.StockMovements.Add(m);
         await db.SaveChangesAsync(ct);

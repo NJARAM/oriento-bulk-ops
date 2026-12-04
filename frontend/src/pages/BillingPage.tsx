@@ -1,7 +1,6 @@
-import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
-import type { FileBilling, Reimbursable } from '../api/types'
+import type { FileBilling } from '../api/types'
 import { useAuth } from '../components/AuthContext'
 import { Loader, PageHeader, Pill } from '../components/ui'
 import { useAction, useApi } from '../hooks/useApi'
@@ -9,7 +8,6 @@ import { day, f0, f2, kindLabel, usd } from '../lib/format'
 
 export default function BillingPage() {
   const files = useApi(api.billing.files)
-  const reimb = useApi(api.billing.reimbursables)
   const invoices = useApi(api.billing.invoices)
 
   return (
@@ -35,8 +33,7 @@ export default function BillingPage() {
         </table>
       </div>
 
-      <ReimbursementRegister list={reimb.data ?? []} files={files.data ?? []} />
-      <p className="note">Account names are placeholders until mapped to Oriento's chart of accounts. Journals are still recorded for each invoice for the finance interface.</p>
+      <p className="note">Costs paid on clients' behalf are under <Link to="/billing/reimbursements">Billing → Reimbursements</Link>. Account names are placeholders until mapped to Oriento's chart of accounts.</p>
     </>
   )
 }
@@ -53,7 +50,9 @@ function FileCard({ f }: { f: FileBilling }) {
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="row between" style={{ alignItems: 'baseline' }}>
         <h3 style={{ flex: '1 1 auto' }}>File {f.fileNo} · {f.client} · {f.product} · {f.vessel}</h3>
-        <span className="calc none">Tariff: {usd(f.handlingRate)}/MT · advance {f.advancePct}% · storage {usd(f.storageRate)}/MT/day after {f.freeDays} days · <Link to={`/tariffs?file=${encodeURIComponent(f.fileNo)}`}>change</Link></span>
+        {f.hasTariff
+          ? <span className="calc none">Tariff{f.tariffActive ? '' : ' (inactive)'}: {usd(f.handlingRate)}/MT · advance {f.advancePct}% · storage {usd(f.storageRate)}/MT/day after {f.freeDays} days · <Link to={`/tariffs?file=${encodeURIComponent(f.fileNo)}`}>view</Link></span>
+          : <span className="none"><Pill tone="warn">No tariff</Pill> <Link to={`/tariffs?new=${encodeURIComponent(f.fileNo)}`}>Create tariff</Link></span>}
       </div>
       <p className="calc" style={{ margin: '-6px 0 12px' }}>BL: {f.billsOfLading.map(b => `${b.blNo} (${f0(b.quantityMt)} MT)`).join(', ')}</p>
       <div className="bill">
@@ -108,66 +107,6 @@ function FileCard({ f }: { f: FileBilling }) {
           <p><button className="co" disabled={!mb || !f.canRaiseStorage || busy} onClick={() => run(() => api.billing.storage(f.fileNo), i => `${i.invoiceNo} raised: ${usd(i.amount)}`)}>Raise storage invoice</button></p>
         </div>
       </div>
-    </div>
-  )
-}
-
-function ReimbursementRegister({ list, files }: { list: Reimbursable[]; files: FileBilling[] }) {
-  const { run, busy } = useAction()
-  const mb = useAuth().can('ManageBilling')
-  const [fileNo, setFileNo] = useState('')
-  const [desc, setDesc] = useState('')
-  const [amount, setAmount] = useState('')
-  const file = files.find(f => f.fileNo === fileNo)
-  const outstanding = list.filter(r => !r.invoiceNo).reduce((a, r) => a + r.amount, 0)
-
-  const add = async () => {
-    if (await run(() => api.billing.addReimbursable(fileNo, desc, Number(amount)), 'Reimbursable cost recorded')) { setDesc(''); setAmount('') }
-  }
-
-  return (
-    <div className="card mt">
-      <div className="row between" style={{ alignItems: 'baseline' }}>
-        <h3 style={{ flex: '1 1 auto' }}>Reimbursement register</h3>
-        <span className="calc none">Not yet recharged: <b className="mono">{usd(outstanding)}</b></span>
-      </div>
-      <div className="scroll">
-        <table className="stack">
-          <thead><tr><th>Paid</th><th>File no.</th><th>Client</th><th>Vessel</th><th>Cost paid on client's behalf</th><th className="n">Amount (USD)</th><th>Status</th></tr></thead>
-          <tbody>
-            {list.map(r => (
-              <tr key={r.id}>
-                <td className="nw">{day(r.paidOn)}</td><td>{r.fileNo}</td><td>{r.client}</td><td>{r.vessel}</td><td>{r.description}</td><td className="n">{f2(r.amount)}</td>
-                <td>{r.invoiceNo
-                  ? <Pill tone="ok">Recharged · {r.invoiceNo}</Pill>
-                  : <button className="gh" disabled={!mb || busy} onClick={() => run(() => api.billing.recharge(r.id), i => `${i.invoiceNo}: ${usd(i.amount)} recharged`)}>Recharge</button>}
-                </td>
-              </tr>
-            ))}
-            {list.length === 0 && <tr><td colSpan={7}>No reimbursable costs recorded.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-
-      {mb && <>
-        <h3 style={{ marginTop: 18 }}>Record a cost paid for a client</h3>
-        <div className="row">
-          <div>
-            <label htmlFor="rf">File no.</label>
-            <select id="rf" value={fileNo} onChange={e => setFileNo(e.target.value)}>
-              <option value="">Choose a file…</option>
-              {files.map(f => <option key={f.fileNo} value={f.fileNo}>{f.fileNo}</option>)}
-            </select>
-          </div>
-          <div><label htmlFor="rc">Customer</label><input id="rc" value={file?.client ?? ''} readOnly placeholder="Filled from the file" tabIndex={-1} /></div>
-          <div><label htmlFor="rv">Vessel</label><input id="rv" value={file?.vessel ?? ''} readOnly placeholder="Filled from the file" tabIndex={-1} /></div>
-        </div>
-        <div className="row" style={{ marginTop: 10 }}>
-          <div style={{ flex: '2 1 260px' }}><label htmlFor="rd">Description</label><input id="rd" value={desc} onChange={e => setDesc(e.target.value)} placeholder="e.g. Port charges" /></div>
-          <div><label htmlFor="ra">Amount (USD)</label><input id="ra" type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} /></div>
-          <button className="none" disabled={busy || !fileNo || !desc.trim() || !(Number(amount) > 0)} onClick={add}>Add cost</button>
-        </div>
-      </>}
     </div>
   )
 }

@@ -5,49 +5,78 @@ using Oriento.Api.Common;
 using Oriento.Api.Data;
 using Oriento.Api.Domain;
 using Oriento.Api.Dtos;
+using Oriento.Api.Services;
 
 namespace Oriento.Api.Controllers;
 
 /// <summary>
-/// Tariffs per file (what billing, storage and tolerance use), and the defaults copied into new files
-/// together with the company's direct-cost rates.
+/// The tariff register: one tariff per file, created explicitly, used by billing, storage and dispatch tolerance.
+/// A tariff turns inactive automatically when its file is fully dispatched. Also the defaults that pre-fill a
+/// new tariff, and the company's direct-cost rates.
 /// </summary>
 [Route("api/tariffs")]
 [Authorize(Policy = Permissions.Staff)]
-public class TariffsController(AppDbContext db) : ApiControllerBase
+public class TariffsController(AppDbContext db, TariffStatusService tariffStatus) : ApiControllerBase
 {
-    // ---------- per file ----------
+    // ---------- register ----------
     [HttpGet("files")]
-    public async Task<List<FileTariffDto>> Files(CancellationToken ct)
+    public async Task<List<FileTariffDto>> List(CancellationToken ct)
     {
-        var files = await db.Files.AsNoTracking().WithDetails().OrderByDescending(f => f.FileNo).ToListAsync(ct);
-        var defaults = await LoadDefaultsAsync(ct);
-        var invoiced = await InvoiceFlagsAsync(files.Select(f => f.FileNo).ToList(), ct);
-        return files.Select(f => ToDto(f, f.Tariff ?? FileTariff.FromDefaults(f.FileNo, defaults), invoiced.GetValueOrDefault(f.FileNo))).ToList();
+        await tariffStatus.RefreshAsync(null, ct);
+        var tariffs = await db.FileTariffs.AsNoTracking().Include(t => t.DefaultBagSize).ToListAsync(ct);
+        var nos = tariffs.Select(t => t.FileNo).ToList();
+        var files = await db.Files.AsNoTracking().WithDetails().Where(f => nos.Contains(f.FileNo)).ToDictionaryAsync(f => f.FileNo, ct);
+        var flags = await InvoiceFlagsAsync(nos, ct);
+        return tariffs
+            .OrderByDescending(t => t.IsActive).ThenByDescending(t => t.FileNo)
+            .Select(t => ToDto(files[t.FileNo], t, flags.GetValueOrDefault(t.FileNo))).ToList();
     }
 
-    [HttpGet("files/{fileNo}")]
-    public async Task<FileTariffDto> File(string fileNo, CancellationToken ct)
+    /// <summary>Files that do not have a tariff yet: the choices for a new tariff.</summary>
+    [HttpGet("available-files")]
+    public async Task<List<TariffableFileDto>> AvailableFiles(CancellationToken ct) =>
+        await db.Files.AsNoTracking()
+            .Where(f => !db.FileTariffs.Any(t => t.FileNo == f.FileNo))
+            .OrderByDescending(f => f.FileNo)
+            .Select(f => new TariffableFileDto(f.FileNo, f.Client!.Name, f.Vessel!.Name, f.Voyage, f.Product!.Name))
+            .ToListAsync(ct);
+
+    [HttpPost("files")]
+    [Authorize(Policy = Permissions.ManageTariffs)]
+    public async Task<ActionResult<FileTariffDto>> Create(CreateFileTariffRequest r, CancellationToken ct)
     {
-        var f = await db.Files.AsNoTracking().WithDetails().SingleOrDefaultAsync(x => x.FileNo == fileNo, ct) ?? throw DomainException.NotFound($"File {fileNo}");
-        var flags = (await InvoiceFlagsAsync([fileNo], ct)).GetValueOrDefault(fileNo);
-        return ToDto(f, f.Tariff ?? FileTariff.FromDefaults(fileNo, await LoadDefaultsAsync(ct)), flags);
+        var f = await db.Files.AsNoTracking().WithDetails().SingleOrDefaultAsync(x => x.FileNo == r.FileNo, ct) ?? throw DomainException.NotFound($"File {r.FileNo}");
+        if (await db.FileTariffs.AnyAsync(t => t.FileNo == r.FileNo, ct))
+            throw DomainException.Conflict($"{r.FileNo} already has a tariff. Edit it in the register instead.");
+        var size = await db.BagSizes.AsNoTracking().SingleOrDefaultAsync(b => b.Id == r.DefaultBagSizeId, ct) ?? throw new DomainException("Choose a bag size.");
+
+        var t = new FileTariff
+        {
+            FileNo = r.FileNo, HandlingRate = r.HandlingRate, AdvancePct = r.AdvancePct, AdvanceBasis = r.AdvanceBasis, TrueUp = r.TrueUp,
+            StorageRate = r.StorageRate, FreeDays = r.FreeDays, TolerancePct = r.TolerancePct, DefaultBagSizeId = size.Id,
+            CreatedBy = CurrentUser
+        };
+        db.FileTariffs.Add(t);
+        await db.SaveChangesAsync(ct);
+        await tariffStatus.RefreshAsync([r.FileNo], ct);
+        t.DefaultBagSize = size;
+        return CreatedAtAction(nameof(List), ToDto(f, t, default));
     }
 
     /// <summary>
-    /// Saves a file's tariff. Once the advance is raised its percentage and basis are fixed; once final billing
-    /// is raised the handling rate and true-up are fixed too. Storage rate and free days apply to the whole stay.
+    /// Edits a tariff. Inactive (fully dispatched) tariffs are closed. Once the advance is invoiced its % and basis
+    /// are fixed; once final billing is raised the handling rate and true-up are fixed too.
     /// </summary>
     [HttpPut("files/{fileNo}")]
     [Authorize(Policy = Permissions.ManageTariffs)]
-    public async Task<FileTariffDto> SaveFile(string fileNo, SaveFileTariffRequest r, CancellationToken ct)
+    public async Task<FileTariffDto> Update(string fileNo, SaveFileTariffRequest r, CancellationToken ct)
     {
-        var f = await db.Files.WithDetails().SingleOrDefaultAsync(x => x.FileNo == fileNo, ct) ?? throw DomainException.NotFound($"File {fileNo}");
-        var size = await db.BagSizes.AsNoTracking().SingleOrDefaultAsync(b => b.Id == r.DefaultBagSizeId, ct) ?? throw new DomainException("Choose a bag size.");
+        var f = await db.Files.AsNoTracking().WithDetails().SingleOrDefaultAsync(x => x.FileNo == fileNo, ct) ?? throw DomainException.NotFound($"File {fileNo}");
+        var t = await db.FileTariffs.Include(x => x.DefaultBagSize).SingleOrDefaultAsync(x => x.FileNo == fileNo, ct)
+                ?? throw DomainException.NotFound($"The tariff for {fileNo}");
+        if (!t.IsActive) throw DomainException.Conflict($"The tariff for {fileNo} is inactive because the file is fully dispatched. It can no longer be changed.");
+        var size = await db.BagSizes.SingleOrDefaultAsync(b => b.Id == r.DefaultBagSizeId, ct) ?? throw new DomainException("Choose a bag size.");
         var flags = (await InvoiceFlagsAsync([fileNo], ct)).GetValueOrDefault(fileNo);
-        var t = f.Tariff;
-        if (t is null) { t = FileTariff.FromDefaults(fileNo, await LoadDefaultsAsync(ct)); db.FileTariffs.Add(t); }
-
         if (flags.Advance && (r.AdvancePct != t.AdvancePct || r.AdvanceBasis != t.AdvanceBasis))
             throw DomainException.Conflict($"The advance on {fileNo} is already invoiced, so its percentage and basis can no longer change.");
         if (flags.Final && (r.HandlingRate != t.HandlingRate || r.TrueUp != t.TrueUp))
@@ -61,6 +90,7 @@ public class TariffsController(AppDbContext db) : ApiControllerBase
         t.FreeDays = r.FreeDays;
         t.TolerancePct = r.TolerancePct;
         t.DefaultBagSizeId = size.Id;
+        t.DefaultBagSize = size;
         await db.SaveChangesAsync(ct);
         return ToDto(f, t, flags);
     }
@@ -102,7 +132,8 @@ public class TariffsController(AppDbContext db) : ApiControllerBase
 
     private static FileTariffDto ToDto(CargoFile f, FileTariff t, (bool Advance, bool Final) flags) =>
         new(f.FileNo, f.Client?.Name ?? "", f.Vessel?.Name ?? "", f.Voyage, f.Product?.Name ?? "", flags.Advance, flags.Final,
-            t.HandlingRate, t.AdvancePct, t.AdvanceBasis, t.TrueUp, t.StorageRate, t.FreeDays, t.TolerancePct, t.DefaultBagSizeId);
+            t.HandlingRate, t.AdvancePct, t.AdvanceBasis, t.TrueUp, t.StorageRate, t.FreeDays, t.TolerancePct,
+            t.DefaultBagSizeId, t.DefaultBagSize?.Name ?? "", t.IsActive, t.InactivatedOn, t.CreatedAt, t.CreatedBy);
 
     private static TariffDefaultsDto ToDto(Tariff t) => new(t.HandlingRate, t.AdvancePct, t.AdvanceBasis, t.TrueUp, t.StorageRate, t.FreeDays,
         t.TolerancePct, t.DefaultBagSizeId, t.DischargeLabourPerMt, t.BaggingLabourPerBag, t.RebaggingLabourPerBag);

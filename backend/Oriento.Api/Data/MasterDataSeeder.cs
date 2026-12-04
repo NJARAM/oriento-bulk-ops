@@ -21,6 +21,12 @@ public static class MasterDataSeeder
             db.DocumentTypes.AddRange(MasterDefaults.DocumentTypes.Select(n => new DocumentType { Name = n }));
         await db.SaveChangesAsync(ct);
 
+        if (!await db.Settings.AnyAsync(ct))
+        {
+            db.Settings.Add(new SystemSettings());
+            await db.SaveChangesAsync(ct);
+        }
+
         if (!await db.Tariffs.AnyAsync(ct))
         {
             var bag = await db.BagSizes.OrderBy(b => b.Kg == 50 ? 0 : 1).ThenBy(b => b.Kg).FirstAsync(ct);

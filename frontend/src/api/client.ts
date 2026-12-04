@@ -118,12 +118,14 @@ export const api = {
     confirm: (ticketNos: string[], vesselId: number) => post<T.ConfirmResult>('/weighbridge/confirm', { ticketNos, vesselId }),
     reject: (no: string, reason: string) => post<T.Ticket>(`/weighbridge/tickets/${enc(no)}/reject`, { reason }),
     approveVariance: (no: string) => post<T.Ticket>(`/weighbridge/tickets/${enc(no)}/approve-variance`),
+    setDemo: (enabled: boolean) => put<{ demoTicketsEnabled: boolean }>('/weighbridge/demo-settings', { enabled }),
+    deleteDemo: () => request<{ deleted: number }>('DELETE', '/weighbridge/demo-tickets'),
   },
 
   stock: {
     list: () => get<T.StockRow[]>('/stock'),
     movements: (no: string) => get<T.Movement[]>(`/stock/${enc(no)}/movements`),
-    bagging: (fileNo: string, bagSizeId: number, bulkMt: number, bags: number) => post<T.Movement>('/stock/bagging', { fileNo, bagSizeId, bulkMt, bags }),
+    bagging: (fileNo: string, bagSizeId: number, shift: T.BaggingShift, bulkMt: number, bags: number) => post<T.Movement>('/stock/bagging', { fileNo, bagSizeId, shift, bulkMt, bags }),
     rebagging: (fileNo: string, bagSizeId: number, tornBags: number, rebaggedBags: number) => post<T.Movement>('/stock/rebagging', { fileNo, bagSizeId, tornBags, rebaggedBags }),
     closeBagging: (no: string, force = false) => post<{ receivedMt: number }>(`/stock/${enc(no)}/close-bagging${q({ force: force ? 'true' : undefined })}`),
   },
@@ -135,7 +137,7 @@ export const api = {
     storage: (no: string) => post<T.Invoice>(`/billing/files/${enc(no)}/storage`),
     invoices: () => get<T.Invoice[]>('/billing/invoices'),
     reimbursables: () => get<T.Reimbursable[]>('/billing/reimbursables'),
-    addReimbursable: (fileNo: string, description: string, amount: number) => post<T.Reimbursable>('/billing/reimbursables', { fileNo, description, amount }),
+    addReimbursables: (lines: { fileNo: string; description: string; amount: number; paidOn: string | null }[]) => post<T.Reimbursable[]>('/billing/reimbursables/batch', { lines }),
     recharge: (id: number) => post<T.Invoice>(`/billing/reimbursables/${id}/recharge`),
   },
 
@@ -152,8 +154,10 @@ export const api = {
   },
 
   tariffs: {
-    files: () => get<T.FileTariff[]>('/tariffs/files'),
-    saveFile: (fileNo: string, r: T.FileTariffRates) => put<T.FileTariff>(`/tariffs/files/${enc(fileNo)}`, r),
+    list: () => get<T.FileTariff[]>('/tariffs/files'),
+    available: () => get<T.TariffableFile[]>('/tariffs/available-files'),
+    create: (fileNo: string, r: T.FileTariffRates) => post<T.FileTariff>('/tariffs/files', { fileNo, ...r }),
+    update: (fileNo: string, r: T.FileTariffRates) => put<T.FileTariff>(`/tariffs/files/${enc(fileNo)}`, r),
     defaults: () => get<T.TariffDefaults>('/tariffs/defaults'),
     saveDefaults: (d: T.TariffDefaults) => put<T.TariffDefaults>('/tariffs/defaults', d),
   },

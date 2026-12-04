@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, ApiError } from '../api/client'
-import type { BagLine, BagSizeOption, StockRow } from '../api/types'
+import type { BagLine, BagSizeOption, BaggingShift, StockRow } from '../api/types'
 import { useApp } from '../components/AppContext'
 import { useAuth } from '../components/AuthContext'
 import { Loader, PageHeader, Pill } from '../components/ui'
@@ -22,6 +22,7 @@ export default function StockPage() {
 
   const [bFile, setBFile] = useState('')
   const [bSize, setBSize] = useState(0)
+  const [shift, setShift] = useState<BaggingShift>(() => { const h = new Date().getHours(); return h >= 6 && h < 18 ? 'Day' : 'Night' })
   const [bulk, setBulk] = useState('500')
   const [bags, setBags] = useState('')
   const [rFile, setRFile] = useState('')
@@ -50,7 +51,8 @@ export default function StockPage() {
   const rKg = sizes.find(s => s.id === rSize)?.kg ?? 0
   const rHave = rRow?.bags.find(x => x.bagSizeId === rSize)?.onHand ?? 0
 
-  const closeBagging = async () => {
+  const closeBagging = async (bFile: string) => {
+    if (!window.confirm(`Close bagging for ${bFile}? This confirms the received quantity and releases the final invoice.`)) return
     try {
       const res = await api.stock.closeBagging(bFile)
       toast(`${bFile}: bagging closed at ${f2(res.receivedMt)} MT received. Final invoice is ready in Billing.`)
@@ -72,7 +74,7 @@ export default function StockPage() {
               <thead><tr>
                 <th>File no.</th><th className="n">Received MT</th><th className="n">Bulk on hand</th><th>Bags on hand</th>
                 <th className="n">Bagged MT</th><th className="n">Dispatched MT</th><th className="n">Loss MT</th>
-                <th className="n">Storage accrued</th><th>Bagging</th><th>Reconciles</th>
+                <th className="n">Storage accrued</th><th>Bagging</th><th>Reconciles</th>{can('CloseBagging') && <th />}
               </tr></thead>
               <tbody>
                 {list.map((s: StockRow) => (
@@ -84,6 +86,7 @@ export default function StockPage() {
                     <td className="n">{f2(s.storageAccrued)}<br /><span className="calc">{s.chargeableDays} chargeable days</span></td>
                     <td>{s.baggingClosed ? <Pill tone="ok">Closed</Pill> : s.bagsMade ? <Pill tone="info">In progress</Pill> : <Pill>Not started</Pill>}</td>
                     <td>{s.reconciles ? <Pill tone="ok">Yes</Pill> : <Pill tone="warn">{f2(s.reconDiffMt)} MT</Pill>}</td>
+                    {can('CloseBagging') && <td>{!s.baggingClosed && s.receivedMt > 0 && <button className="gh nw" disabled={busy} onClick={() => void closeBagging(s.fileNo)}>Close bagging</button>}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -94,8 +97,8 @@ export default function StockPage() {
       </div>
 
       <div className="grid g2 mt">
-        {(can('PostBagging') || can('CloseBagging')) && <div className="card">
-          <h3>Record bagging shift</h3>
+        {can('PostBagging') && <div className="card">
+          <h3>Post bagging</h3>
           <div className="row"><div>
             <label htmlFor="bl">File no.</label>
             <select id="bl" value={bFile} onChange={e => setBFile(e.target.value)}>
@@ -104,6 +107,13 @@ export default function StockPage() {
             </select>
           </div></div>
           <div className="row" style={{ marginTop: 10 }}>
+            <div style={{ flex: '0 1 140px' }}>
+              <label htmlFor="bsh">Shift</label>
+              <select id="bsh" value={shift} onChange={e => setShift(e.target.value as BaggingShift)}>
+                <option value="Day">Day</option>
+                <option value="Night">Night</option>
+              </select>
+            </div>
             <div>
               <label htmlFor="bs">Bag size</label>
               <select id="bs" value={bSize} onChange={e => setBSize(Number(e.target.value))}>
@@ -115,10 +125,10 @@ export default function StockPage() {
           </div>
           <p className="calc">{size && q > 0 && `Expected ${f0(Math.floor(expected))} bags of ${size.name}${b > 0 ? ` · handling loss ${f2(loss)} MT (${f2(loss / q * 100)}%)` : ''}`}</p>
           <div className="row">
-            {can('PostBagging') && <button disabled={!bFile || !bSize || !(b > 0) || busy} onClick={() => run(() => api.stock.bagging(bFile, bSize, q, b), `Bagging posted to ${bFile}: ${f0(b)} × ${size?.name}`)}>Post bagging shift</button>}
-            {can('CloseBagging') && <button className="co" disabled={!bFile || busy} onClick={closeBagging}>Close bagging for file</button>}
+            <button className="co" disabled={!bFile || !bSize || !(b > 0) || busy}
+              onClick={async () => { if (await run(() => api.stock.bagging(bFile, bSize, shift, q, b), `${shift} shift bagging posted to ${bFile}: ${f0(b)} × ${size?.name}`)) setBags('') }}>Post Bagging</button>
           </div>
-          <p className="note">The default bag size per file is set under Tariffs. Closing bagging (supervisor) confirms the actual received quantity and releases the final invoice.</p>
+          <p className="note">The default bag size comes from the file's tariff. When a file's bagging is finished, a supervisor closes it from the stock table above.</p>
         </div>}
 
         {can('PostRebagging') && <div className="card">
@@ -164,17 +174,17 @@ export default function StockPage() {
         </div>
         <div className="scroll" style={{ marginTop: 10, maxHeight: 420, overflowY: 'auto' }}>
           <table className="stack">
-            <thead><tr><th>Date</th><th>Movement</th><th>Reference</th><th>Bag size</th><th className="n">Received MT</th><th className="n">Bulk to bag</th><th className="n">Bags made</th><th className="n">Bags out</th><th className="n">Loss MT</th><th>By</th></tr></thead>
+            <thead><tr><th>Date</th><th>Movement</th><th>Shift</th><th>Reference</th><th>Bag size</th><th className="n">Received MT</th><th className="n">Bulk to bag</th><th className="n">Bags made</th><th className="n">Bags out</th><th className="n">Loss MT</th><th>By</th></tr></thead>
             <tbody>
               {(movements.data ?? []).map(m => (
                 <tr key={m.id}>
-                  <td>{day(m.occurredOn)}</td><td>{m.kind}</td><td>{m.reference}</td><td>{m.bagSize ?? ''}</td>
+                  <td>{day(m.occurredOn)}</td><td>{m.kind}</td><td>{m.shift ?? ''}</td><td>{m.reference}</td><td>{m.bagSize ?? ''}</td>
                   <td className="n">{m.receivedMt ? f2(m.receivedMt) : ''}</td><td className="n">{m.bulkToBagMt ? f2(m.bulkToBagMt) : ''}</td>
                   <td className="n">{m.bagsMade ? f0(m.bagsMade) : m.tornBags ? `−${f0(m.tornBags - m.rebaggedBags)}` : ''}</td>
                   <td className="n">{m.bagsOut ? f0(m.bagsOut) : ''}</td><td className="n">{m.lossMt ? f2(m.lossMt) : ''}</td><td>{m.recordedBy}</td>
                 </tr>
               ))}
-              {movements.data?.length === 0 && <tr><td colSpan={10}>No movements yet.</td></tr>}
+              {movements.data?.length === 0 && <tr><td colSpan={11}>No movements yet.</td></tr>}
             </tbody>
           </table>
         </div>

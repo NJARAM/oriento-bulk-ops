@@ -10,7 +10,7 @@ const permLabel: Record<string, string> = {
   Staff: 'Operations console', ManageFiles: 'Files & documents', ConfirmInbound: 'Confirm inbound', ConfirmOutbound: 'Confirm dispatch',
   SimulateTickets: 'Simulate tickets', ApproveVariance: 'Approve variance', PostBagging: 'Bagging', PostRebagging: 'Rebagging',
   CloseBagging: 'Close bagging', ManageBilling: 'Billing', ManageCosts: 'Vessel costs', ManageTariffs: 'Tariffs', ManageUsers: 'Users',
-  ManageMasterData: 'Master data', ViewPortal: 'Client portal',
+  ManageMasterData: 'Master data', ManageSettings: 'Settings (dummy tickets)', ViewPortal: 'Client portal',
 }
 
 interface Draft { id: number | null; username: string; displayName: string; role: UserRole; clientId: number; isActive: boolean; password: string }

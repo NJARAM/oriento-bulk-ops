@@ -20,12 +20,13 @@ const ICONS: Record<string, string> = {
 }
 
 /** Navigation entries and the permission needed to see each one. */
-export const NAV: [path: string, key: string, label: string, perm: Permission][] = [
+export const NAV: [path: string, key: string, label: string, perm: Permission, sub?: boolean][] = [
   ['/', 'dashboard', 'Dashboard', 'Staff'],
   ['/documentation', 'documentation', 'Documentation', 'Staff'],
   ['/weighbridge', 'weighbridge', 'Weighbridge', 'Staff'],
   ['/stock', 'stock', 'Stock control', 'Staff'],
   ['/billing', 'billing', 'Billing', 'Staff'],
+  ['/billing/reimbursements', 'reimbursements', 'Reimbursements', 'Staff', true],
   ['/vessel-pl', 'vessel-pl', 'Vessel P&L', 'Staff'],
   ['/portal', 'portal', 'Client portal', 'ViewPortal'],
   ['/tariffs', 'tariffs', 'Tariffs', 'Staff'],
@@ -90,9 +91,9 @@ export default function Layout() {
           <small>Today {today}</small>
         </div>
         <nav aria-label="Modules">
-          {items.map(([path, key, label]) => (
-            <NavLink key={key} to={path} end={path === '/'}>
-              <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[key] }} />
+          {items.map(([path, key, label, , sub]) => (
+            <NavLink key={key} to={path} end={path === '/' || path === '/billing'} className={sub ? 'sub' : undefined}>
+              {sub ? <span className="sub-dot" aria-hidden="true" /> : <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[key] }} />}
               <span>{label}</span>
               {key === 'weighbridge' && pending > 0 && <span className="badge" aria-label={`${pending} tickets pending`}>{pending}</span>}
             </NavLink>

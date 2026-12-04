@@ -28,6 +28,7 @@ builder.Services.AddScoped<FileService>();
 builder.Services.AddScoped<PnlService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<PortalService>();
+builder.Services.AddScoped<TariffStatusService>();
 
 // ---- authentication: HttpOnly session cookie, roles as claims ----
 builder.Services.AddSingleton<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
@@ -119,6 +120,7 @@ using (var scope = app.Services.CreateScope())
             await MasterDataSeeder.EnsureAsync(db);
             if (app.Configuration.GetValue("Seed:SampleData", true)) await DbSeeder.SeedAsync(db);
             await UserSeeder.EnsureAsync(db, app.Configuration, sp.GetRequiredService<IPasswordHasher<AppUser>>(), log);
+            await sp.GetRequiredService<TariffStatusService>().RefreshAsync();
             break;
         }
         catch (Exception ex) when (attempt < 10 && ex is Npgsql.NpgsqlException or System.Net.Sockets.SocketException or TimeoutException)

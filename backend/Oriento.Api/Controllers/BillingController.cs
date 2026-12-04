@@ -26,6 +26,7 @@ public class BillingController(AppDbContext db, BillingService billing, StockSer
             var p = pos[f.FileNo];
             var t = s.Tariff;
             return new FileBillingDto(f.FileNo, f.Client!.Name, f.Product!.Name, f.Vessel!.Name, f.BillsOfLading.Select(b => b.ToDto()).ToList(),
+                s.HasTariff, s.HasTariff && t.IsActive,
                 t.HandlingRate, t.AdvancePct, t.AdvanceBasis, t.TrueUp, t.StorageRate, t.FreeDays,
                 p.ReceivedMt, f.BaggingClosed, s.Advance?.ToDto(), s.Final?.ToDto(),
                 s.AdvanceBasisMt, s.AdvanceAmount, s.CanRaiseAdvance,
@@ -78,6 +79,32 @@ public class BillingController(AppDbContext db, BillingService billing, StockSer
         db.Reimbursables.Add(r);
         await db.SaveChangesAsync(ct);
         return new ReimbursableDto(r.Id, r.FileNo, f.Client!.Name, f.Vessel!.Name, r.Description, r.Amount, r.PaidOn, r.InvoiceNo);
+    }
+
+    /// <summary>Records several costs paid for clients in one go; all lines are saved or none.</summary>
+    [HttpPost("reimbursables/batch")]
+    [Authorize(Policy = Permissions.ManageBilling)]
+    public async Task<List<ReimbursableDto>> AddReimbursables(ReimbursementBatchRequest request, CancellationToken ct)
+    {
+        var nos = request.Lines.Select(l => l.FileNo).Distinct().ToList();
+        var files = await db.Files.AsNoTracking().Include(x => x.Client).Include(x => x.Vessel).Where(x => nos.Contains(x.FileNo)).ToDictionaryAsync(x => x.FileNo, ct);
+        var errors = new List<string>();
+        for (var i = 0; i < request.Lines.Count; i++)
+        {
+            var l = request.Lines[i];
+            if (!files.ContainsKey(l.FileNo)) errors.Add($"Line {i + 1}: unknown file {l.FileNo}");
+            if (string.IsNullOrWhiteSpace(l.Description)) errors.Add($"Line {i + 1}: description is required");
+            if (l.Amount <= 0) errors.Add($"Line {i + 1}: amount must be above zero");
+        }
+        if (errors.Count > 0) throw new DomainException(string.Join("\n", errors));
+
+        var rows = request.Lines.Select(l => new ReimbursableCost
+        {
+            FileNo = l.FileNo, Description = l.Description.Trim(), Amount = Money.R2(l.Amount), PaidOn = l.PaidOn ?? clock.Today
+        }).ToList();
+        db.Reimbursables.AddRange(rows);
+        await db.SaveChangesAsync(ct);
+        return rows.Select(r => new ReimbursableDto(r.Id, r.FileNo, files[r.FileNo].Client!.Name, files[r.FileNo].Vessel!.Name, r.Description, r.Amount, r.PaidOn, r.InvoiceNo)).ToList();
     }
 
     [HttpPost("reimbursables/{id:int}/recharge")]

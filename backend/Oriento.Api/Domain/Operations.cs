@@ -21,6 +21,8 @@ public class WeighbridgeTicket
     public string? RejectReason { get; set; }
     public bool VarianceApproved { get; set; }
     public string? VarianceApprovedBy { get; set; }
+    /// <summary>Dummy ticket created on the Weighbridge page for demos and training, not by the weighbridge.</summary>
+    public bool IsDemo { get; set; }
 
     public decimal NetMt => GrossT - TareT;
 }
@@ -38,6 +40,8 @@ public class StockMovement
     public string Reference { get; set; } = "";
     public int? BagSizeId { get; set; }
     public BagSize? BagSize { get; set; }
+    /// <summary>Bagging shift (day or night) the movement was posted for.</summary>
+    public BaggingShift? Shift { get; set; }
 
     public decimal ReceivedMt { get; set; }
     public decimal BulkToBagMt { get; set; }

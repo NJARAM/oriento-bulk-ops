@@ -12,7 +12,7 @@ public record BillingSummary(
     decimal ActualValue, decimal BalancePart, decimal TrueUp, decimal FinalAmount, bool FinalIsCreditNote,
     bool CanRaiseAdvance, bool CanRaiseFinal, string? FinalBlockedReason,
     decimal StorageAccrued, decimal StorageInvoiced, decimal StorageOutstanding, bool CanRaiseStorage,
-    decimal HandlingInvoiced);
+    decimal HandlingInvoiced, bool HasTariff);
 
 /// <summary>
 /// Two-event handling billing (advance on manifest/discharge, balance on actual received with
@@ -27,7 +27,7 @@ public class BillingService(AppDbContext db, IClock clock, NumberService numbers
     public const string ReimbursableClearing = "Reimbursable costs clearing";
     public static string Debtors(string client) => $"Trade debtors - {client}";
 
-    public static BillingSummary Compute(CargoFile f, StockPosition pos, FileTariff t, IReadOnlyCollection<Invoice> invoices)
+    public static BillingSummary Compute(CargoFile f, StockPosition pos, FileTariff t, IReadOnlyCollection<Invoice> invoices, bool hasTariff = true)
     {
         var r = t.HandlingRate;
         var p = t.AdvancePct / 100m;
@@ -42,6 +42,7 @@ public class BillingService(AppDbContext db, IClock clock, NumberService numbers
         var finAmt = fin?.SignedAmount ?? balance + trueUp;
 
         string? blocked = fin is not null ? null
+            : !hasTariff ? "Create the file's tariff first"
             : adv is null ? "Raise the advance invoice first"
             : !f.BaggingClosed ? "Waiting for bagging to close"
             : null;
@@ -51,8 +52,8 @@ public class BillingService(AppDbContext db, IClock clock, NumberService numbers
         var handlingInvoiced = invoices.Where(i => i.Kind is InvoiceKind.Advance or InvoiceKind.Final or InvoiceKind.CreditNote).Sum(i => i.SignedAmount);
 
         return new BillingSummary(f.FileNo, t, adv, fin, adv?.BasisMt ?? advBasis, advAmt, actual, balance, trueUp, finAmt, finAmt < 0,
-            adv is null && advBasis > 0, adv is not null && fin is null && f.BaggingClosed, blocked,
-            pos.StorageAccrued, storageInvoiced, storageOutstanding, storageOutstanding >= 1m, handlingInvoiced);
+            hasTariff && adv is null && advBasis > 0, hasTariff && adv is not null && fin is null && f.BaggingClosed, blocked,
+            pos.StorageAccrued, storageInvoiced, storageOutstanding, hasTariff && storageOutstanding >= 1m, handlingInvoiced, hasTariff);
     }
 
     public async Task<Dictionary<string, BillingSummary>> GetSummariesAsync(IReadOnlyCollection<CargoFile> files, CancellationToken ct = default)
@@ -60,9 +61,10 @@ public class BillingService(AppDbContext db, IClock clock, NumberService numbers
         var nos = files.Select(f => f.FileNo).ToList();
         var positions = await stock.GetPositionsAsync(nos, ct);
         var fileTariffs = await tariffs.ForFilesAsync(nos, ct);
+        var withTariff = (await db.FileTariffs.AsNoTracking().Where(t => nos.Contains(t.FileNo)).Select(t => t.FileNo).ToListAsync(ct)).ToHashSet();
         var invoices = (await db.Invoices.AsNoTracking().Include(i => i.Client).Where(i => nos.Contains(i.FileNo)).ToListAsync(ct)).ToLookup(i => i.FileNo);
         return files.ToDictionary(f => f.FileNo,
-            f => Compute(f, positions.GetValueOrDefault(f.FileNo) ?? StockPosition.Empty(f.FileNo), fileTariffs[f.FileNo], invoices[f.FileNo].ToList()));
+            f => Compute(f, positions.GetValueOrDefault(f.FileNo) ?? StockPosition.Empty(f.FileNo), fileTariffs[f.FileNo], invoices[f.FileNo].ToList(), withTariff.Contains(f.FileNo)));
     }
 
     public async Task<Invoice> RaiseAdvanceAsync(string fileNo, CancellationToken ct = default) =>

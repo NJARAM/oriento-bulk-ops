@@ -28,7 +28,6 @@ To start from a clean database: `docker compose down -v`.
 |----------|---------|---------|
 | `POSTGRES_PASSWORD` | `oriento_dev` | Database password |
 | `WEIGHBRIDGE_API_KEY` | `dev-weighbridge-key` | `X-Api-Key` the weighbridge system must send |
-| `WEIGHBRIDGE_SIMULATOR` | `true` | Enables `POST /api/weighbridge/simulate` (turn off in production) |
 | `SEED_SAMPLE_DATA` | `true` | Loads the three sample files and one demo user per role on an empty database |
 | `DEMO_PASSWORD` | see `docker-compose.yml` | Password for every demo user (sample data only) |
 | `BOOTSTRAP_ADMIN_PASSWORD` | empty | With sample data off: creates user `admin` with this temporary password on an empty Users table |
@@ -108,6 +107,10 @@ into new files plus the company's labour cost rates. A new install starts with S
 
 - **Stock ledger.** Every stock change is a `StockMovements` row. Balances, reconciliation and storage are
   derived from it, never stored separately.
+- **Tariff register.** Each file needs a tariff before any invoice can be raised: Tariffs → New tariff, pick the
+  file (customer, vessel and product fill in), rates start from the defaults. A tariff turns **inactive**
+  automatically when its file is fully dispatched (bagging closed, nothing left in bulk or bags); it is then
+  closed for edits, but its rates still apply to any invoice the file still needs.
 - **Rates are per file.** Handling, advance %, storage, free days, dispatch tolerance and default bag size come
   from the file's tariff. Once the advance is invoiced its % and basis are fixed; once final billing is raised
   the handling rate is fixed too.
@@ -120,8 +123,11 @@ into new files plus the company's labour cost rates. A new install starts with S
 - **Confirming tickets is per vessel.** The clerk picks the vessel; every selected ticket must belong to a
   file on that vessel. Dispatch is checked against bags of that size in stock and the file's weight tolerance
   (outside tolerance needs supervisor approval).
-- **Sample tickets.** With `WEIGHBRIDGE_SIMULATOR=true`, supervisors and managers can create sample inbound
-  and outbound tickets for a chosen file (and bag size) on the Weighbridge page, for training and testing.
+- **Dummy tickets.** For demos and training, supervisors and managers create dummy inbound or outbound tickets
+  at the top of the Weighbridge page. They are tagged *Demo*; pending ones can be deleted in one click.
+  Administrators and the operations manager switch the feature on or off there (no server setting needed).
+- **Bagging** is posted per shift (day or night) and bag size; a supervisor closes bagging from the stock table.
+- **Reimbursements** (Billing → Reimbursements) can be recorded several lines at a time; all lines save or none.
 - **Closing bagging** with bulk still on hand returns `409 bulk_remaining`; the UI asks, then retries with `force=true`.
   Nothing changes on a refused close.
 - **File edits.** The client is locked once a file has invoices; BL quantities are locked once bagging is closed

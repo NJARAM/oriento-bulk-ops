@@ -30,6 +30,7 @@ public static class Permissions
     public const string ManageTariffs = "ManageTariffs";
     public const string ManageUsers = "ManageUsers";
     public const string ManageMasterData = "ManageMasterData";
+    public const string ManageSettings = "ManageSettings";
     public const string ViewPortal = "ViewPortal";
 
     private static readonly UserRole[] AllStaff = [Admin, OperationsManager, DocumentationOfficer, StoresClerk, DispatchClerk, Supervisor, FinanceOfficer];
@@ -50,6 +51,7 @@ public static class Permissions
         [ManageTariffs] = [Admin, OperationsManager],
         [ManageUsers] = [Admin],
         [ManageMasterData] = [Admin, OperationsManager, DocumentationOfficer],
+        [ManageSettings] = [Admin, OperationsManager],
         [ViewPortal] = [.. AllStaff, UserRole.Client],
     };
 

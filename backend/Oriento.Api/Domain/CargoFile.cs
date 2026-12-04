@@ -60,6 +60,12 @@ public class FileTariff
     public int DefaultBagSizeId { get; set; }
     public BagSize? DefaultBagSize { get; set; }
 
+    /// <summary>Set inactive automatically once the file is fully dispatched (bagging closed, no stock left).</summary>
+    public bool IsActive { get; set; } = true;
+    public DateOnly? InactivatedOn { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public string? CreatedBy { get; set; }
+
     public static FileTariff FromDefaults(string fileNo, Tariff d) => new()
     {
         FileNo = fileNo, HandlingRate = d.HandlingRate, AdvancePct = d.AdvancePct, AdvanceBasis = d.AdvanceBasis,

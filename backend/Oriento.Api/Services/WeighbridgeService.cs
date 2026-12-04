@@ -27,7 +27,9 @@ public class WeighbridgeService(AppDbContext db, IClock clock, NumberService num
     public static bool NeedsVarianceApproval(WeighbridgeTicket t, decimal tolerancePct) =>
         t.Direction == TicketDirection.Out && Math.Abs(VariancePct(t)) > tolerancePct && !t.VarianceApproved;
 
-    public async Task<WeighbridgeTicket> IngestAsync(TicketIngestRequest r, CancellationToken ct = default)
+    public async Task<WeighbridgeTicket> IngestAsync(TicketIngestRequest r, CancellationToken ct = default) => await IngestAsync(r, false, ct);
+
+    private async Task<WeighbridgeTicket> IngestAsync(TicketIngestRequest r, bool isDemo, CancellationToken ct)
     {
         if (await db.Tickets.AnyAsync(t => t.TicketNo == r.TicketNo || t.ApiRef == r.ApiRef, ct))
             throw DomainException.Conflict($"Ticket {r.TicketNo} ({r.ApiRef}) was already received.", "duplicate");
@@ -49,7 +51,7 @@ public class WeighbridgeService(AppDbContext db, IClock clock, NumberService num
         {
             TicketNo = r.TicketNo, ApiRef = r.ApiRef, Direction = dir, Truck = r.Vehicle, Driver = r.Driver, FileNo = r.FileNo,
             Bags = dir == TicketDirection.Out ? r.Bags : null, BagSizeId = size?.Id, BagSize = size,
-            GrossT = r.GrossKg / 1000m, TareT = r.TareKg / 1000m, WeighedAt = r.WeighedAt ?? clock.Now
+            GrossT = r.GrossKg / 1000m, TareT = r.TareKg / 1000m, WeighedAt = r.WeighedAt ?? clock.Now, IsDemo = isDemo
         };
         db.Tickets.Add(t);
         await db.SaveChangesAsync(ct);
@@ -78,7 +80,7 @@ public class WeighbridgeService(AppDbContext db, IClock clock, NumberService num
             if (file.BaggingClosed) throw new DomainException($"Bagging is closed on {file.FileNo}; it takes no more inbound trucks.");
             var gross = tare + 28m + (decimal)rnd.NextDouble() * 2m;
             return await IngestAsync(new TicketIngestRequest($"WB-IN-{await numbers.NextAsync(Sequences.TicketIn, ct)}", api, "INBOUND",
-                plate, driver, file.FileNo, null, null, (int)(gross * 1000), (int)(tare * 1000), clock.Now), ct);
+                plate, driver, file.FileNo, null, null, (int)(gross * 1000), (int)(tare * 1000), clock.Now), true, ct);
         }
 
         // Outbound: a file and bag size with at least one truckload in stock.
@@ -102,7 +104,7 @@ public class WeighbridgeService(AppDbContext db, IClock clock, NumberService num
         var offset = rnd.NextDouble() < 0.25 ? (rnd.NextDouble() < 0.5 ? -0.35m : 0.4m) : ((decimal)rnd.NextDouble() - 0.5m) * 0.08m;
         var grossOut = tare + bags * size.Mt + offset;
         return await IngestAsync(new TicketIngestRequest($"WB-OUT-{await numbers.NextAsync(Sequences.TicketOut, ct):00000}", api, "OUTBOUND",
-            plate, driver, pick.FileNo, bags, size.Kg, (int)(grossOut * 1000), (int)(tare * 1000), clock.Now), ct);
+            plate, driver, pick.FileNo, bags, size.Kg, (int)(grossOut * 1000), (int)(tare * 1000), clock.Now), true, ct);
     }
 
     public async Task<ConfirmResult> ConfirmAsync(IReadOnlyCollection<string> ticketNos, int vesselId, string user, CancellationToken ct = default)
@@ -184,6 +186,10 @@ public class WeighbridgeService(AppDbContext db, IClock clock, NumberService num
             tickets.Where(t => t.Direction == TicketDirection.In).Sum(t => t.NetMt),
             outs.Sum(t => t.Bags ?? 0));
     }
+
+    /// <summary>Removes dummy tickets that are still pending. Confirmed ones stay, because they have moved stock.</summary>
+    public async Task<int> DeletePendingDemoAsync(CancellationToken ct = default) =>
+        await db.Tickets.Where(t => t.IsDemo && t.Status == TicketStatus.Pending).ExecuteDeleteAsync(ct);
 
     public async Task<WeighbridgeTicket> RejectAsync(string ticketNo, string reason, string user, CancellationToken ct = default)
     {

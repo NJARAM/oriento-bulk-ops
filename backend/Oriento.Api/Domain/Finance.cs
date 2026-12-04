@@ -98,3 +98,11 @@ public static class MasterDefaults
         "Release order", "Delivery note", "Invoice"
     ];
 }
+
+/// <summary>Single row of switches that administrators change from the screens.</summary>
+public class SystemSettings
+{
+    public int Id { get; set; } = 1;
+    /// <summary>Lets permitted users create dummy weighbridge tickets for demos and training.</summary>
+    public bool DemoTicketsEnabled { get; set; } = true;
+}

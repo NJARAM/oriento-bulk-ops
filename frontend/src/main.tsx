@@ -13,6 +13,7 @@ import LoginPage from './pages/LoginPage'
 import MasterDataPage from './pages/MasterDataPage'
 import NotFoundPage from './pages/NotFoundPage'
 import PortalPage from './pages/PortalPage'
+import ReimbursementsPage from './pages/ReimbursementsPage'
 import StockPage from './pages/StockPage'
 import TariffsPage from './pages/TariffsPage'
 import UsersPage from './pages/UsersPage'
@@ -33,6 +34,7 @@ const router = createBrowserRouter([
       { path: 'weighbridge', element: guard('Staff', <WeighbridgePage />) },
       { path: 'stock', element: guard('Staff', <StockPage />) },
       { path: 'billing', element: guard('Staff', <BillingPage />) },
+      { path: 'billing/reimbursements', element: guard('Staff', <ReimbursementsPage />) },
       { path: 'vessel-pl', element: guard('Staff', <VesselPnlPage />) },
       { path: 'portal', element: guard('ViewPortal', <PortalPage />) },
       { path: 'tariffs', element: guard('Staff', <TariffsPage />) },

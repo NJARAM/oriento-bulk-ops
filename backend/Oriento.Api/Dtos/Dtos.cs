@@ -67,9 +67,10 @@ public record TicketDto(
     int? Bags, int? BagSizeId, string? BagSize,
     decimal GrossT, decimal TareT, decimal NetMt, decimal? ExpectedMt, decimal? VariancePct, decimal TolerancePct, bool NeedsVarianceApproval,
     DateTimeOffset WeighedAt, TicketStatus Status, string? ConfirmedBy, DateTimeOffset? ConfirmedAt,
-    string? RejectReason, bool VarianceApproved, string? VarianceApprovedBy);
+    string? RejectReason, bool VarianceApproved, string? VarianceApprovedBy, bool IsDemo);
 
-public record TicketSummaryDto(int PendingIn, int PendingOut, int ConfirmedToday, DateTimeOffset? LastTicketAt, bool SimulatorEnabled);
+public record TicketSummaryDto(int PendingIn, int PendingOut, int ConfirmedToday, DateTimeOffset? LastTicketAt, bool DemoTicketsEnabled, int PendingDemo);
+public record DemoSettingsRequest(bool Enabled);
 
 /// <summary>Tickets are confirmed per vessel: every ticket must belong to a file on that vessel.</summary>
 public record ConfirmTicketsRequest([Required, MinLength(1)] List<string> TicketNos, [Range(1, int.MaxValue, ErrorMessage = "Choose the vessel")] int VesselId);
@@ -86,10 +87,10 @@ public record StockRowDto(
     int TornBags, int RebaggedBags, decimal OnHandMt, bool BaggingClosed, bool Reconciles, decimal ReconDiffMt,
     int DaysInStore, int ChargeableDays, decimal StorageAccrued, List<BagLineDto> Bags);
 
-public record BaggingRequest([Required] string FileNo, [Range(1, int.MaxValue)] int BagSizeId, [Range(0.001, 100_000)] decimal BulkMt, [Range(1, 10_000_000)] int Bags);
+public record BaggingRequest([Required] string FileNo, [Range(1, int.MaxValue)] int BagSizeId, BaggingShift Shift, [Range(0.001, 100_000)] decimal BulkMt, [Range(1, 10_000_000)] int Bags);
 public record RebaggingRequest([Required] string FileNo, [Range(1, int.MaxValue)] int BagSizeId, [Range(1, 10_000_000)] int TornBags, [Range(0, 10_000_000)] int RebaggedBags);
 
-public record MovementDto(long Id, string FileNo, DateOnly OccurredOn, MovementKind Kind, string Reference, string? BagSize,
+public record MovementDto(long Id, string FileNo, DateOnly OccurredOn, MovementKind Kind, string Reference, string? BagSize, BaggingShift? Shift,
     decimal ReceivedMt, decimal BulkToBagMt, int BagsMade, decimal LossMt, int TornBags, int RebaggedBags, decimal BulkOutMt, int BagsOut, string RecordedBy);
 
 // ---------- billing ----------
@@ -98,6 +99,7 @@ public record InvoiceDto(string InvoiceNo, string FileNo, InvoiceKind Kind, stri
 
 public record FileBillingDto(
     string FileNo, string Client, string Product, string Vessel, List<BillOfLadingDto> BillsOfLading,
+    bool HasTariff, bool TariffActive,
     decimal HandlingRate, int AdvancePct, AdvanceBasis AdvanceBasis, bool TrueUp, decimal StorageRate, int FreeDays,
     decimal ReceivedMt, bool BaggingClosed,
     InvoiceDto? Advance, InvoiceDto? Final,
@@ -108,6 +110,7 @@ public record FileBillingDto(
 
 public record ReimbursableDto(int Id, string FileNo, string Client, string Vessel, string Description, decimal Amount, DateOnly PaidOn, string? InvoiceNo);
 public record CreateReimbursableRequest([Required] string FileNo, [Required, MaxLength(200)] string Description, [Range(0.01, 10_000_000)] decimal Amount, DateOnly? PaidOn);
+public record ReimbursementBatchRequest([Required, MinLength(1), MaxLength(100)] List<CreateReimbursableRequest> Lines);
 
 public record JournalLineDto(JournalSide Side, string Account, decimal Amount);
 public record JournalDto(int Id, DateOnly PostedOn, string Reference, string Narration, List<JournalLineDto> Lines);
@@ -165,7 +168,22 @@ public record TariffDefaultsDto(
 public record FileTariffDto(
     string FileNo, string Client, string Vessel, string Voyage, string Product, bool AdvanceRaised, bool FinalRaised,
     decimal HandlingRate, int AdvancePct, AdvanceBasis AdvanceBasis, bool TrueUp, decimal StorageRate, int FreeDays,
-    decimal TolerancePct, int DefaultBagSizeId);
+    decimal TolerancePct, int DefaultBagSizeId, string DefaultBagSize,
+    bool IsActive, DateOnly? InactivatedOn, DateTimeOffset CreatedAt, string? CreatedBy);
+
+/// <summary>A file that has no tariff yet, offered when creating one.</summary>
+public record TariffableFileDto(string FileNo, string Client, string Vessel, string Voyage, string Product);
+
+public record CreateFileTariffRequest(
+    [Required] string FileNo,
+    [Range(0.01, 1000)] decimal HandlingRate,
+    [Range(1, 99)] int AdvancePct,
+    AdvanceBasis AdvanceBasis,
+    bool TrueUp,
+    [Range(0, 100)] decimal StorageRate,
+    [Range(0, 365)] int FreeDays,
+    [Range(0, 100)] decimal TolerancePct,
+    [Range(1, int.MaxValue)] int DefaultBagSizeId);
 
 public record SaveFileTariffRequest(
     [Range(0.01, 1000)] decimal HandlingRate,

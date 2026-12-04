@@ -5,6 +5,7 @@ export type TicketStatus = 'Pending' | 'Confirmed' | 'Rejected'
 export type InvoiceKind = 'Advance' | 'Final' | 'CreditNote' | 'Storage' | 'Reimbursement'
 export type AdvanceBasis = 'Manifest' | 'Discharged'
 export type MovementKind = 'Receipt' | 'Bagging' | 'Rebagging' | 'Dispatch'
+export type BaggingShift = 'Day' | 'Night'
 
 // ---------- master data ----------
 export interface Option { id: number; name: string }
@@ -40,9 +41,9 @@ export interface Ticket {
   bags: number | null; bagSizeId: number | null; bagSize: string | null
   grossT: number; tareT: number; netMt: number; expectedMt: number | null; variancePct: number | null; tolerancePct: number; needsVarianceApproval: boolean
   weighedAt: string; status: TicketStatus; confirmedBy: string | null; confirmedAt: string | null
-  rejectReason: string | null; varianceApproved: boolean; varianceApprovedBy: string | null
+  rejectReason: string | null; varianceApproved: boolean; varianceApprovedBy: string | null; isDemo: boolean
 }
-export interface TicketSummary { pendingIn: number; pendingOut: number; confirmedToday: number; lastTicketAt: string | null; simulatorEnabled: boolean }
+export interface TicketSummary { pendingIn: number; pendingOut: number; confirmedToday: number; lastTicketAt: string | null; demoTicketsEnabled: boolean; pendingDemo: number }
 export interface ConfirmResult { confirmed: number; receivedMt: number; bagsDispatched: number }
 
 // ---------- stock ----------
@@ -54,7 +55,7 @@ export interface StockRow {
   daysInStore: number; chargeableDays: number; storageAccrued: number; bags: BagLine[]
 }
 export interface Movement {
-  id: number; fileNo: string; occurredOn: string; kind: MovementKind; reference: string; bagSize: string | null
+  id: number; fileNo: string; occurredOn: string; kind: MovementKind; reference: string; bagSize: string | null; shift: BaggingShift | null
   receivedMt: number; bulkToBagMt: number; bagsMade: number; lossMt: number; tornBags: number; rebaggedBags: number
   bulkOutMt: number; bagsOut: number; recordedBy: string
 }
@@ -63,6 +64,7 @@ export interface Movement {
 export interface Invoice { invoiceNo: string; fileNo: string; kind: InvoiceKind; description: string; basisMt: number; amount: number; signedAmount: number; issuedOn: string; clientId: number; client: string }
 export interface FileBilling {
   fileNo: string; client: string; product: string; vessel: string; billsOfLading: BillOfLading[]
+  hasTariff: boolean; tariffActive: boolean
   handlingRate: number; advancePct: number; advanceBasis: AdvanceBasis; trueUp: boolean; storageRate: number; freeDays: number
   receivedMt: number; baggingClosed: boolean; advance: Invoice | null; final: Invoice | null
   advanceBasisMt: number; advanceAmount: number; canRaiseAdvance: boolean
@@ -106,14 +108,16 @@ export interface FileTariffRates {
 }
 export interface FileTariff extends FileTariffRates {
   fileNo: string; client: string; vessel: string; voyage: string; product: string; advanceRaised: boolean; finalRaised: boolean
+  defaultBagSize: string; isActive: boolean; inactivatedOn: string | null; createdAt: string; createdBy: string | null
 }
+export interface TariffableFile { fileNo: string; client: string; vessel: string; voyage: string; product: string }
 
 // ---------- users ----------
 export type UserRole = 'Admin' | 'OperationsManager' | 'DocumentationOfficer' | 'StoresClerk' | 'DispatchClerk' | 'Supervisor' | 'FinanceOfficer' | 'Client'
 export type Permission =
   | 'Staff' | 'ManageFiles' | 'ConfirmInbound' | 'ConfirmOutbound' | 'SimulateTickets' | 'ApproveVariance'
   | 'PostBagging' | 'PostRebagging' | 'CloseBagging' | 'ManageBilling' | 'ManageCosts' | 'ManageTariffs' | 'ManageUsers'
-  | 'ManageMasterData' | 'ViewPortal'
+  | 'ManageMasterData' | 'ManageSettings' | 'ViewPortal'
 export interface Me { id: number; username: string; displayName: string; role: UserRole; clientId: number | null; clientName: string | null; mustChangePassword: boolean; permissions: Permission[] }
 export interface User { id: number; username: string; displayName: string; role: UserRole; clientId: number | null; clientName: string | null; isActive: boolean; mustChangePassword: boolean; createdAt: string; lastLoginAt: string | null }
 export interface RoleInfo { role: UserRole; label: string; permissions: Permission[] }

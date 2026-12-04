@@ -12,6 +12,8 @@ public enum AdvanceBasis { Manifest, Discharged }
 
 public enum JournalSide { Dr, Cr }
 
+public enum BaggingShift { Day, Night }
+
 public enum UserRole
 {
     Admin,

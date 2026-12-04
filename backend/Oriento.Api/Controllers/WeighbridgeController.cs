@@ -11,9 +11,10 @@ namespace Oriento.Api.Controllers;
 
 [Route("api/weighbridge")]
 [Authorize(Policy = Permissions.Staff)]
-public class WeighbridgeController(AppDbContext db, WeighbridgeService weighbridge, IClock clock, IConfiguration config) : ApiControllerBase
+public class WeighbridgeController(AppDbContext db, WeighbridgeService weighbridge, TariffStatusService tariffStatus, IClock clock) : ApiControllerBase
 {
-    private bool SimulatorEnabled => config.GetValue("Weighbridge:EnableSimulator", true);
+    private async Task<bool> DemoEnabledAsync(CancellationToken ct) =>
+        (await db.Settings.AsNoTracking().SingleOrDefaultAsync(s => s.Id == 1, ct))?.DemoTicketsEnabled ?? true;
 
     [HttpGet("summary")]
     public async Task<TicketSummaryDto> Summary(CancellationToken ct)
@@ -24,7 +25,8 @@ public class WeighbridgeController(AppDbContext db, WeighbridgeService weighbrid
             await db.Tickets.CountAsync(x => x.Status == TicketStatus.Pending && x.Direction == TicketDirection.Out, ct),
             await db.Tickets.CountAsync(x => x.Status == TicketStatus.Confirmed && x.ConfirmedAt >= startOfDay, ct),
             await db.Tickets.MaxAsync(x => (DateTimeOffset?)x.WeighedAt, ct),
-            SimulatorEnabled);
+            await DemoEnabledAsync(ct),
+            await db.Tickets.CountAsync(x => x.IsDemo && x.Status == TicketStatus.Pending, ct));
     }
 
     /// <summary>Tickets, newest first, optionally for one vessel.</summary>
@@ -51,21 +53,43 @@ public class WeighbridgeController(AppDbContext db, WeighbridgeService weighbrid
     public async Task<ActionResult<TicketDto>> Ingest(TicketIngestRequest request, CancellationToken ct) =>
         await ToDtoAsync(await weighbridge.IngestAsync(request, ct), ct);
 
-    /// <summary>Sample ticket for training and demos (turned off when Weighbridge:EnableSimulator is false).</summary>
+    /// <summary>Creates a dummy ticket for demos and training. It is flagged as a demo ticket everywhere it shows.</summary>
     [HttpPost("simulate")]
     [Authorize(Policy = Permissions.SimulateTickets)]
     public async Task<ActionResult<TicketDto>> Simulate(SimulateTicketRequest request, CancellationToken ct)
     {
-        if (!SimulatorEnabled) throw new DomainException("Ticket simulation is turned off on this server (WEIGHBRIDGE_SIMULATOR=false).", StatusCodes.Status403Forbidden);
+        if (!await DemoEnabledAsync(ct)) throw new DomainException("Dummy tickets are switched off. An administrator can switch them on at the top of the Weighbridge page.", StatusCodes.Status403Forbidden);
         return await ToDtoAsync(await weighbridge.SimulateAsync(request, ct), ct);
     }
+
+    /// <summary>Switches dummy tickets on or off for everyone.</summary>
+    [HttpPut("demo-settings")]
+    [Authorize(Policy = Permissions.ManageSettings)]
+    public async Task<IActionResult> DemoSettings(DemoSettingsRequest request, CancellationToken ct)
+    {
+        var s = await db.Settings.SingleOrDefaultAsync(x => x.Id == 1, ct);
+        if (s is null) { s = new SystemSettings(); db.Settings.Add(s); }
+        s.DemoTicketsEnabled = request.Enabled;
+        await db.SaveChangesAsync(ct);
+        return Ok(new { s.DemoTicketsEnabled });
+    }
+
+    /// <summary>Deletes dummy tickets that are still pending (confirmed ones stay: they have moved stock).</summary>
+    [HttpDelete("demo-tickets")]
+    [Authorize(Policy = Permissions.SimulateTickets)]
+    public async Task<IActionResult> DeleteDemoTickets(CancellationToken ct) =>
+        Ok(new { deleted = await weighbridge.DeletePendingDemoAsync(ct) });
 
     /// <summary>Confirms tickets for one vessel. Inbound needs ConfirmInbound (stores); outbound needs ConfirmOutbound (dispatch).</summary>
     [HttpPost("confirm")]
     public async Task<ConfirmResult> Confirm(ConfirmTicketsRequest request, CancellationToken ct)
     {
         await EnsureMayActOnAsync(request.TicketNos, "confirm", ct);
-        return await weighbridge.ConfirmAsync(request.TicketNos, request.VesselId, CurrentUser, ct);
+        var result = await weighbridge.ConfirmAsync(request.TicketNos, request.VesselId, CurrentUser, ct);
+        // A dispatch that empties a closed file makes its tariff inactive.
+        var fileNos = await db.Tickets.AsNoTracking().Where(t => request.TicketNos.Contains(t.TicketNo)).Select(t => t.FileNo).Distinct().ToListAsync(ct);
+        await tariffStatus.RefreshAsync(fileNos, ct);
+        return result;
     }
 
     [HttpPost("tickets/{ticketNo}/reject")]

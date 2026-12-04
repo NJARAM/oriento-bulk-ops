@@ -28,7 +28,6 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ConnectionStrings__Default: Host=db;Port=5432;Database=oriento;Username=oriento;Password=${POSTGRES_PASSWORD:-oriento_dev}
       Weighbridge__ApiKey: ${WEIGHBRIDGE_API_KEY:-dev-weighbridge-key}
-      Weighbridge__EnableSimulator: ${WEIGHBRIDGE_SIMULATOR:-true}
       Seed__SampleData: ${SEED_SAMPLE_DATA:-true}
       Seed__DemoPassword: ${DEMO_PASSWORD:-Oriento-Demo-2026}
       Auth__BootstrapAdminPassword: ${BOOTSTRAP_ADMIN_PASSWORD:-}

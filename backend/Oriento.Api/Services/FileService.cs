@@ -6,8 +6,8 @@ using Oriento.Api.Dtos;
 
 namespace Oriento.Api.Services;
 
-/// <summary>Cargo files (manifest register) and their bills of lading. Each new file gets its own tariff from the defaults.</summary>
-public class FileService(AppDbContext db, IClock clock, NumberService numbers, StockService stock, TariffService tariffs)
+/// <summary>Cargo files (manifest register) and their bills of lading. A file's tariff is created separately under Tariffs.</summary>
+public class FileService(AppDbContext db, IClock clock, NumberService numbers, StockService stock)
 {
     public async Task<List<CargoFileDto>> ListAsync(CancellationToken ct = default)
     {
@@ -25,18 +25,16 @@ public class FileService(AppDbContext db, IClock clock, NumberService numbers, S
     public async Task<SaveFileResult> CreateAsync(SaveFileRequest r, CancellationToken ct = default)
     {
         var (bls, vessel) = await ValidateAsync(r, null, ct);
-        var defaults = await tariffs.GetDefaultsAsync(ct);
         var no = await numbers.NextFileNoAsync(clock.Today, ct);
         var f = new CargoFile
         {
             FileNo = no, Vessel = vessel, VesselId = vessel.Id, Voyage = r.Voyage.Trim(), Eta = r.Eta,
-            ClientId = r.ClientId, ProductId = r.ProductId, BillsOfLading = bls,
-            Tariff = FileTariff.FromDefaults(no, defaults)
+            ClientId = r.ClientId, ProductId = r.ProductId, BillsOfLading = bls
         };
         f.RecalculateManifest();
         db.Files.Add(f);
         await db.SaveChangesAsync(ct);
-        return new SaveFileResult(await GetAsync(f.FileNo, ct), "Tariff copied from the defaults; adjust it under Tariffs if this client has agreed other rates.");
+        return new SaveFileResult(await GetAsync(f.FileNo, ct), "Next: create this file's tariff under Tariffs. Invoices can be raised once it exists.");
     }
 
     public async Task<SaveFileResult> UpdateAsync(string fileNo, SaveFileRequest r, CancellationToken ct = default)

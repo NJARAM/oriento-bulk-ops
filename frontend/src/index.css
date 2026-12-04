@@ -139,3 +139,8 @@ pre.payload { font-size: 12px; margin: 8px 0; white-space: pre-wrap; }
 .login-wrap { grid-column: 1 / -1; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; background: var(--navy); }
 .card.login { width: 100%; max-width: 380px; }
 .login-brand h1 { color: var(--ink); font-size: 22px; margin-bottom: 18px; }
+
+/* ---- navigation sub-items ---- */
+nav a.sub { min-height: 36px; padding: 6px 12px 6px 44px; font-size: 13px; font-weight: 600; }
+nav a.sub .sub-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; flex: none; margin-left: -18px; }
+@media (max-width: 860px) { nav a.sub { padding-left: 12px; } nav a.sub .sub-dot { margin-left: 0; } }

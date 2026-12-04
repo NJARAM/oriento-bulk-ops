@@ -22,7 +22,7 @@ public static class Mapping
     public static BillOfLadingDto ToDto(this BillOfLading b) => new(b.BlNo, b.QuantityMt);
 
     public static MovementDto ToDto(this StockMovement m) =>
-        new(m.Id, m.FileNo, m.OccurredOn, m.Kind, m.Reference, m.BagSize?.Name, m.ReceivedMt, m.BulkToBagMt, m.BagsMade,
+        new(m.Id, m.FileNo, m.OccurredOn, m.Kind, m.Reference, m.BagSize?.Name, m.Shift, m.ReceivedMt, m.BulkToBagMt, m.BagsMade,
             m.LossMt, m.TornBags, m.RebaggedBags, m.BulkOutMt, m.BagsOut, m.RecordedBy);
 
     /// <summary>Needs the ticket's <c>BagSize</c> and the file loaded with <see cref="WithDetails"/>.</summary>
@@ -40,7 +40,7 @@ public static class Mapping
             isOut ? WeighbridgeService.VariancePct(t) : null,
             tol,
             t.Status == TicketStatus.Pending && WeighbridgeService.NeedsVarianceApproval(t, tol),
-            t.WeighedAt, t.Status, t.ConfirmedBy, t.ConfirmedAt, t.RejectReason, t.VarianceApproved, t.VarianceApprovedBy);
+            t.WeighedAt, t.Status, t.ConfirmedBy, t.ConfirmedAt, t.RejectReason, t.VarianceApproved, t.VarianceApprovedBy, t.IsDemo);
     }
 
     public static string StatusLabel(this CargoFile f, decimal receivedMt) =>
