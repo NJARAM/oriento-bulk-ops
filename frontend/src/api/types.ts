@@ -116,7 +116,7 @@ export interface TariffableFile { fileNo: string; client: string; vessel: string
 export type UserRole = 'Admin' | 'OperationsManager' | 'DocumentationOfficer' | 'StoresClerk' | 'DispatchClerk' | 'Supervisor' | 'FinanceOfficer' | 'Client'
 export type Permission =
   | 'Staff' | 'ManageFiles' | 'ConfirmInbound' | 'ConfirmOutbound' | 'SimulateTickets' | 'ApproveVariance'
-  | 'PostBagging' | 'PostRebagging' | 'CloseBagging' | 'ManageBilling' | 'ManageCosts' | 'ManageTariffs' | 'ManageUsers'
+  | 'PostBagging' | 'CloseBagging' | 'ManageBilling' | 'ManageCosts' | 'ManageTariffs' | 'ManageUsers'
   | 'ManageMasterData' | 'ManageSettings' | 'ViewPortal'
 export interface Me { id: number; username: string; displayName: string; role: UserRole; clientId: number | null; clientName: string | null; mustChangePassword: boolean; permissions: Permission[] }
 export interface User { id: number; username: string; displayName: string; role: UserRole; clientId: number | null; clientName: string | null; isActive: boolean; mustChangePassword: boolean; createdAt: string; lastLoginAt: string | null }

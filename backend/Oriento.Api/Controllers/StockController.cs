@@ -8,7 +8,7 @@ using Oriento.Api.Services;
 
 namespace Oriento.Api.Controllers;
 
-/// <summary>Receipt, bagging (by bag size), rebagging and dispatch per file, reconciled from the stock ledger.</summary>
+/// <summary>Receipt, bagging (by bag size and shift) and dispatch per file, reconciled from the stock ledger.</summary>
 [Route("api/stock")]
 [Authorize(Policy = Permissions.Staff)]
 public class StockController(AppDbContext db, StockService stock, StockOperationsService operations, TariffService tariffs, TariffStatusService tariffStatus) : ApiControllerBase
@@ -41,15 +41,6 @@ public class StockController(AppDbContext db, StockService stock, StockOperation
     [Authorize(Policy = Permissions.PostBagging)]
     public async Task<MovementDto> Bagging(BaggingRequest request, CancellationToken ct) =>
         (await operations.PostBaggingAsync(request.FileNo, request.BagSizeId, request.Shift, request.BulkMt, request.Bags, CurrentUser, ct)).ToDto();
-
-    [HttpPost("rebagging")]
-    [Authorize(Policy = Permissions.PostRebagging)]
-    public async Task<MovementDto> Rebagging(RebaggingRequest request, CancellationToken ct)
-    {
-        var m = await operations.PostRebaggingAsync(request.FileNo, request.BagSizeId, request.TornBags, request.RebaggedBags, CurrentUser, ct);
-        await tariffStatus.RefreshAsync([request.FileNo], ct);
-        return m.ToDto();
-    }
 
     /// <summary>Close bagging. Returns 409 <c>bulk_remaining</c> while bulk is on hand unless <c>force=true</c>.</summary>
     [HttpPost("{fileNo}/close-bagging")]

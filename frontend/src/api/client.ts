@@ -126,7 +126,6 @@ export const api = {
     list: () => get<T.StockRow[]>('/stock'),
     movements: (no: string) => get<T.Movement[]>(`/stock/${enc(no)}/movements`),
     bagging: (fileNo: string, bagSizeId: number, shift: T.BaggingShift, bulkMt: number, bags: number) => post<T.Movement>('/stock/bagging', { fileNo, bagSizeId, shift, bulkMt, bags }),
-    rebagging: (fileNo: string, bagSizeId: number, tornBags: number, rebaggedBags: number) => post<T.Movement>('/stock/rebagging', { fileNo, bagSizeId, tornBags, rebaggedBags }),
     closeBagging: (no: string, force = false) => post<{ receivedMt: number }>(`/stock/${enc(no)}/close-bagging${q({ force: force ? 'true' : undefined })}`),
   },
 

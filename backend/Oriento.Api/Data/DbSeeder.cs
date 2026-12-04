@@ -71,7 +71,6 @@ public static class DbSeeder
         var mv = new List<StockMovement>();
         mv.AddRange(Spread(new(2026, 10, 6), 5, 24800m, (d, q) => Receipt("ORI-26-0425", d, q)));
         mv.AddRange(Bagging("ORI-26-0425", new(2026, 10, 8), 12, 24600m, 491600, bag50));
-        mv.Add(Rebag("ORI-26-0425", new(2026, 11, 1), 1250, 1250, bag50));
         mv.AddRange(SpreadBags(new(2026, 10, 20), 30, 309400, (d, b) => Dispatch("ORI-26-0425", d, b, bag50)));
         mv.Add(Dispatch("ORI-26-0425", new(2026, 11, 19), 600, bag50, "WB-OUT-09455"));
 
@@ -79,7 +78,6 @@ public static class DbSeeder
         mv.Add(Receipt("ORI-26-0431", new(2026, 11, 19), 28.68m, "WB-IN-18811"));
         mv.Add(Receipt("ORI-26-0431", new(2026, 11, 19), 29.44m, "WB-IN-18812"));
         mv.AddRange(Bagging("ORI-26-0431", new(2026, 11, 14), 5, 3000m, 59940, bag50));
-        mv.Add(Rebag("ORI-26-0431", new(2026, 11, 18), 180, 180, bag50));
         mv.AddRange(SpreadBags(new(2026, 11, 16), 3, 20000, (d, b) => Dispatch("ORI-26-0431", d, b, bag50)));
         db.StockMovements.AddRange(mv);
 
@@ -154,9 +152,6 @@ public static class DbSeeder
 
     private static StockMovement Dispatch(string file, DateOnly d, int bags, BagSize size, string reference = "Opening balance") => new()
     { FileNo = file, OccurredOn = d, Kind = MovementKind.Dispatch, Reference = reference, BagSizeId = size.Id, BagsOut = bags, RecordedBy = "Dispatch clerk" };
-
-    private static StockMovement Rebag(string file, DateOnly d, int torn, int rebagged, BagSize size) => new()
-    { FileNo = file, OccurredOn = d, Kind = MovementKind.Rebagging, Reference = "Rebag shift", BagSizeId = size.Id, TornBags = torn, RebaggedBags = rebagged, RecordedBy = "Supervisor" };
 
     private static IEnumerable<StockMovement> Bagging(string file, DateOnly start, int days, decimal bulkMt, int bags, BagSize size)
     {

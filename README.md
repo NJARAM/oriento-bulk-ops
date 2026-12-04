@@ -1,7 +1,7 @@
 # Oriento Bulk Operations
 
 Port bulk-cargo operations console: cargo files and bills of lading, weighbridge tickets, stock control
-(receipt → bagging → rebagging → dispatch), two-event handling billing with journals, storage billing,
+(receipt → bagging → dispatch), two-event handling billing with journals, storage billing,
 gross profit per vessel, and a client portal.
 
 | Layer    | Stack |
@@ -51,7 +51,7 @@ Demo users (sample data): `admin`, `manager`, `docs`, `stores`, `dispatch`, `sup
 | Documentation officer | Files, BLs, documents; clients, products, vessels, bag sizes, document types |
 | Stores clerk | Confirm/reject inbound tickets, post bagging |
 | Dispatch clerk | Confirm/reject outbound tickets |
-| Supervisor | Confirm both directions, approve weight variance, bagging, rebagging, close bagging, simulate tickets |
+| Supervisor | Confirm both directions, approve weight variance, bagging, close bagging, dummy tickets |
 | Finance officer | Raise invoices and credit notes, recharges, vessel costs, cost categories |
 | Client | Only the client portal for the client on their account, and that client's documents |
 
@@ -114,7 +114,7 @@ into new files plus the company's labour cost rates. A new install starts with S
 - **Rates are per file.** Handling, advance %, storage, free days, dispatch tolerance and default bag size come
   from the file's tariff. Once the advance is invoiced its % and basis are fixed; once final billing is raised
   the handling rate is fixed too.
-- **Bag sizes.** Bagging, rebagging and outbound tickets each name a bag size; stock is kept per size and
+- **Bag sizes.** Bagging and outbound tickets each name a bag size; stock is kept per size and
   bagged tonnes = bags × that size's weight. A size already used keeps its weight.
 - **Storage** accrues daily on each day's closing balance after the file's free days, and is billed from that accrual
   (`POST /api/billing/files/{fileNo}/storage`).

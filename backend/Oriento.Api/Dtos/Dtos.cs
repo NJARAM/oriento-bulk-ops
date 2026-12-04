@@ -88,7 +88,6 @@ public record StockRowDto(
     int DaysInStore, int ChargeableDays, decimal StorageAccrued, List<BagLineDto> Bags);
 
 public record BaggingRequest([Required] string FileNo, [Range(1, int.MaxValue)] int BagSizeId, BaggingShift Shift, [Range(0.001, 100_000)] decimal BulkMt, [Range(1, 10_000_000)] int Bags);
-public record RebaggingRequest([Required] string FileNo, [Range(1, int.MaxValue)] int BagSizeId, [Range(1, 10_000_000)] int TornBags, [Range(0, 10_000_000)] int RebaggedBags);
 
 public record MovementDto(long Id, string FileNo, DateOnly OccurredOn, MovementKind Kind, string Reference, string? BagSize, BaggingShift? Shift,
     decimal ReceivedMt, decimal BulkToBagMt, int BagsMade, decimal LossMt, int TornBags, int RebaggedBags, decimal BulkOutMt, int BagsOut, string RecordedBy);

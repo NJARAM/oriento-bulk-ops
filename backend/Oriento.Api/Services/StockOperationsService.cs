@@ -5,7 +5,7 @@ using Oriento.Api.Domain;
 
 namespace Oriento.Api.Services;
 
-/// <summary>Warehouse transactions: bagging shifts, rebagging of torn bags, and closing bagging for a file.</summary>
+/// <summary>Warehouse transactions: bagging shifts and closing bagging for a file.</summary>
 public class StockOperationsService(AppDbContext db, IClock clock, StockService stock)
 {
     public async Task<StockMovement> PostBaggingAsync(string fileNo, int bagSizeId, BaggingShift shift, decimal bulkMt, int bags, string user, CancellationToken ct = default)
@@ -24,28 +24,6 @@ public class StockOperationsService(AppDbContext db, IClock clock, StockService 
         {
             FileNo = fileNo, OccurredOn = clock.Today, Kind = MovementKind.Bagging, Reference = $"Bagging · {shift} shift · {size.Name}",
             BagSizeId = size.Id, Shift = shift, BulkToBagMt = bulkMt, BagsMade = bags, LossMt = loss, RecordedBy = user
-        };
-        db.StockMovements.Add(m);
-        await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-        m.BagSize = size;
-        return m;
-    }
-
-    public async Task<StockMovement> PostRebaggingAsync(string fileNo, int bagSizeId, int torn, int rebagged, string supervisor, CancellationToken ct = default)
-    {
-        if (torn <= 0 || rebagged < 0 || rebagged > torn) throw new DomainException("Rebagged bags must be between 0 and the torn bags found.");
-        var size = await db.BagSizes.AsNoTracking().SingleOrDefaultAsync(b => b.Id == bagSizeId, ct) ?? throw DomainException.NotFound("Bag size");
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await LockAsync(fileNo, ct);
-        var pos = await stock.GetPositionAsync(fileNo, ct);
-        var have = pos.BagsOnHandOf(bagSizeId);
-        if (torn > have) throw new DomainException($"Only {have:N0} bags of {size.Name} in stock on {fileNo}.");
-
-        var m = new StockMovement
-        {
-            FileNo = fileNo, OccurredOn = clock.Today, Kind = MovementKind.Rebagging, Reference = $"Rebagging · {size.Name}",
-            BagSizeId = bagSizeId, TornBags = torn, RebaggedBags = rebagged, LossMt = (torn - rebagged) * size.Mt, RecordedBy = supervisor
         };
         db.StockMovements.Add(m);
         await db.SaveChangesAsync(ct);

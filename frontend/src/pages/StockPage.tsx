@@ -18,28 +18,20 @@ export default function StockPage() {
   const sizes = lookups.data?.bagSizes ?? []
 
   const openFiles = (rows.data ?? []).filter(r => r.receivedMt > 0 && !r.baggingClosed)
-  const bagged = (rows.data ?? []).filter(r => r.bagsOnHand > 0)
 
   const [bFile, setBFile] = useState('')
   const [bSize, setBSize] = useState(0)
   const [shift, setShift] = useState<BaggingShift>(() => { const h = new Date().getHours(); return h >= 6 && h < 18 ? 'Day' : 'Night' })
   const [bulk, setBulk] = useState('500')
   const [bags, setBags] = useState('')
-  const [rFile, setRFile] = useState('')
-  const [rSize, setRSize] = useState(0)
-  const [torn, setTorn] = useState('40')
-  const [rebag, setRebag] = useState('38')
   const [ledgerFile, setLedgerFile] = useState('')
 
   useEffect(() => { if (!openFiles.some(f => f.fileNo === bFile)) setBFile(openFiles[0]?.fileNo ?? '') }, [openFiles, bFile])
-  useEffect(() => { if (!bagged.some(f => f.fileNo === rFile)) setRFile(bagged[0]?.fileNo ?? '') }, [bagged, rFile])
   useEffect(() => { if (!ledgerFile && rows.data?.length) setLedgerFile(rows.data[0].fileNo) }, [rows.data, ledgerFile])
 
   // Bag size defaults to the file's tariff setting when the file changes.
   const bRow = openFiles.find(f => f.fileNo === bFile)
   useEffect(() => { if (bRow) setBSize(bRow.defaultBagSizeId) }, [bRow?.fileNo]) // eslint-disable-line react-hooks/exhaustive-deps
-  const rRow = bagged.find(f => f.fileNo === rFile)
-  useEffect(() => { if (rRow && !rRow.bags.some(b => b.bagSizeId === rSize)) setRSize(rRow.bags.find(b => b.onHand > 0)?.bagSizeId ?? 0) }, [rRow, rSize])
 
   const movements = useApi(() => ledgerFile ? api.stock.movements(ledgerFile) : Promise.resolve([]), [ledgerFile])
 
@@ -47,9 +39,6 @@ export default function StockPage() {
   const q = Number(bulk), b = Number(bags)
   const expected = size && q > 0 ? q * 1000 / size.kg : 0
   const loss = size ? q - b * size.kg / 1000 : 0
-  const t = Number(torn), r = Number(rebag)
-  const rKg = sizes.find(s => s.id === rSize)?.kg ?? 0
-  const rHave = rRow?.bags.find(x => x.bagSizeId === rSize)?.onHand ?? 0
 
   const closeBagging = async (bFile: string) => {
     if (!window.confirm(`Close bagging for ${bFile}? This confirms the received quantity and releases the final invoice.`)) return
@@ -66,7 +55,7 @@ export default function StockPage() {
 
   return (
     <>
-      <PageHeader title="Stock control" sub="Receipt, bagging, rebagging and dispatch for each file, by bag size, reconciled from the stock ledger." />
+      <PageHeader title="Stock control" sub="Receipt, bagging and dispatch for each file, by bag size and shift, reconciled from the stock ledger." />
       <div className="card scroll">
         <Loader data={rows.data} error={rows.error}>
           {list => (
@@ -131,35 +120,6 @@ export default function StockPage() {
           <p className="note">The default bag size comes from the file's tariff. When a file's bagging is finished, a supervisor closes it from the stock table above.</p>
         </div>}
 
-        {can('PostRebagging') && <div className="card">
-          <h3>Record rebagging</h3>
-          <div className="row">
-            <div>
-              <label htmlFor="rl">File no.</label>
-              <select id="rl" value={rFile} onChange={e => setRFile(e.target.value)}>
-                {bagged.length === 0 && <option value="">No bagged stock</option>}
-                {bagged.map(f => <option key={f.fileNo} value={f.fileNo}>{f.fileNo} · {f.vessel} · {f.client}</option>)}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="rs">Bag size</label>
-              <select id="rs" value={rSize} onChange={e => setRSize(Number(e.target.value))}>
-                {(rRow?.bags ?? []).filter(x => x.onHand > 0).map(x => <option key={x.bagSizeId} value={x.bagSizeId}>{x.bagSize} · {f0(x.onHand)} in stock</option>)}
-              </select>
-            </div>
-          </div>
-          <div className="row" style={{ marginTop: 10 }}>
-            <div><label htmlFor="rt">Torn / short bags found</label><input id="rt" type="number" min="0" value={torn} onChange={e => setTorn(e.target.value)} /></div>
-            <div><label htmlFor="rr">Bags rebagged</label><input id="rr" type="number" min="0" value={rebag} onChange={e => setRebag(e.target.value)} /></div>
-          </div>
-          <p className="calc">{r <= t ? `${t - r} bags not recovered = ${f2((t - r) * rKg / 1000)} MT handling loss` : 'Rebagged cannot exceed torn bags'}{t > rHave ? ` · only ${f0(rHave)} in stock` : ''}</p>
-          <div className="row" style={{ marginTop: 12 }}>
-            <button disabled={!rFile || !rSize || busy || r > t || t > rHave}
-              onClick={() => run(() => api.stock.rebagging(rFile, rSize, t, r), `Rebagging posted: ${r} bags recovered, ${f2((t - r) * rKg / 1000)} MT written off`)}>
-              Post rebagging
-            </button>
-          </div>
-        </div>}
       </div>
 
       <div className="card mt">

@@ -23,7 +23,6 @@ public static class Permissions
     public const string SimulateTickets = "SimulateTickets";
     public const string ApproveVariance = "ApproveVariance";
     public const string PostBagging = "PostBagging";
-    public const string PostRebagging = "PostRebagging";
     public const string CloseBagging = "CloseBagging";
     public const string ManageBilling = "ManageBilling";
     public const string ManageCosts = "ManageCosts";
@@ -44,7 +43,6 @@ public static class Permissions
         [SimulateTickets] = [Admin, OperationsManager, Supervisor],
         [ApproveVariance] = [Admin, OperationsManager, Supervisor],
         [PostBagging] = [Admin, OperationsManager, Supervisor, StoresClerk],
-        [PostRebagging] = [Admin, OperationsManager, Supervisor],
         [CloseBagging] = [Admin, OperationsManager, Supervisor],
         [ManageBilling] = [Admin, OperationsManager, FinanceOfficer],
         [ManageCosts] = [Admin, OperationsManager, FinanceOfficer],

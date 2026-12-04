@@ -281,7 +281,6 @@ function DefaultsCard({ sizes }: { sizes: BagSizeOption[] }) {
             <div className="row">
               <NumField obj={s} set={setD} k="dischargeLabourPerMt" label="Discharge labour (USD per MT)" />
               <NumField obj={s} set={setD} k="baggingLabourPerBag" label="Bagging labour (USD per bag)" />
-              <NumField obj={s} set={setD} k="rebaggingLabourPerBag" label="Rebagging labour (USD per bag)" />
             </div>
           </fieldset>
           {canEdit && <div className="row" style={{ marginTop: 14 }}><button type="submit" disabled={busy || invalid(s)}>Save defaults</button></div>}
