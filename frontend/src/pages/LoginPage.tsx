@@ -28,7 +28,7 @@ export default function LoginPage() {
   return (
     <div className="login-wrap">
       <form className="card login" onSubmit={submit}>
-        <div className="brand login-brand"><h1>Oriento <span>Bulk Operations</span></h1></div>
+        <div className="login-brand"><img src="/oriento-logo.png" alt="Oriento" width="185" height="125" /><div className="brand-tag">Bulk Operations</div></div>
         <h2>Sign in</h2>
         <div style={{ marginTop: 14 }}>
           <label htmlFor="u">Username</label>

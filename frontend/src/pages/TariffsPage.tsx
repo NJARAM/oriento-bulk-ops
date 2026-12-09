@@ -178,7 +178,7 @@ function NewTariffForm({ files, preselect, defaults, sizes, onClose }: {
   }
 
   return (
-    <form className="card mt" style={{ borderColor: 'var(--coral)', maxWidth: 900 }} onSubmit={e => { e.preventDefault(); void create() }}>
+    <form className="card mt" style={{ borderColor: 'var(--gold)', maxWidth: 900 }} onSubmit={e => { e.preventDefault(); void create() }}>
       <h3>New tariff</h3>
       <p className="calc" style={{ marginTop: -6 }}>Choose a file; its customer, vessel and product fill in. Rates start from the defaults below; change them to what was agreed with the client.</p>
       <div className="row">
@@ -207,7 +207,7 @@ function EditTariffForm({ t: initial, sizes, canEdit, onClose }: { t: FileTariff
   const editable = canEdit && initial.isActive
 
   return (
-    <form className="card mt" style={{ borderColor: editable ? 'var(--coral)' : undefined, maxWidth: 900 }}
+    <form className="card mt" style={{ borderColor: editable ? 'var(--gold)' : undefined, maxWidth: 900 }}
       onSubmit={e => { e.preventDefault(); void run(() => api.tariffs.update(initial.fileNo, t), `Tariff saved for ${initial.fileNo}`) }}>
       <div className="row between" style={{ alignItems: 'baseline' }}>
         <h3 style={{ flex: '1 1 auto' }}>Tariff · <span className="mono">{initial.fileNo}</span></h3>

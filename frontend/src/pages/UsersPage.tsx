@@ -76,7 +76,7 @@ export default function UsersPage() {
       </div>
 
       {draft && (
-        <div className="card mt" style={{ borderColor: 'var(--coral)', maxWidth: 760 }}>
+        <div className="card mt" style={{ borderColor: 'var(--gold)', maxWidth: 760 }}>
           <h3>{draft.id === null ? 'New user' : <>Edit · <span className="mono">{draft.username}</span></>}</h3>
           <div className="row">
             <div><label htmlFor="un">Username</label><input id="un" value={draft.username} disabled={draft.id !== null} autoComplete="off" onChange={e => set({ username: e.target.value })} /></div>
@@ -112,7 +112,7 @@ export default function UsersPage() {
       )}
 
       {resetFor && (
-        <div className="card mt" style={{ borderColor: 'var(--coral)', maxWidth: 520 }}>
+        <div className="card mt" style={{ borderColor: 'var(--gold)', maxWidth: 520 }}>
           <h3>Reset password · <span className="mono">{resetFor.username}</span></h3>
           <p className="calc">Set a temporary password and give it to the user. They must choose their own at next sign-in; their current sessions end now.</p>
           <label htmlFor="tp">Temporary password</label>

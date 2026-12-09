@@ -87,7 +87,8 @@ export default function Layout() {
     <>
       <header className="side">
         <div className="brand">
-          <h1>Oriento <span>Bulk Operations</span></h1>
+          <span className="logo-plate"><img src="/oriento-logo.png" alt="Oriento" width="185" height="125" /></span>
+          <div className="brand-tag">Bulk Operations</div>
           <small>Today {today}</small>
         </div>
         <nav aria-label="Modules">

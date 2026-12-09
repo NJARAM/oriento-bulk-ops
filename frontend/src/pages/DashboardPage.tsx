@@ -31,16 +31,16 @@ export default function DashboardPage() {
                     </div>
                     <Bar parts={[
                       { pct: p.dispatchedMt / m * 100, color: 'var(--teal)' },
-                      { pct: p.baggedOnHandMt / m * 100, color: 'var(--mid)' },
-                      { pct: p.bulkOnHandMt / m * 100, color: 'var(--navy)' },
+                      { pct: p.baggedOnHandMt / m * 100, color: 'var(--bronze)' },
+                      { pct: p.bulkOnHandMt / m * 100, color: 'var(--gold)' },
                     ]} />
                   </div>
                 )
               })}
               <div className="legend">
                 <span><i style={{ background: 'var(--teal)' }} />Dispatched</span>
-                <span><i style={{ background: 'var(--mid)' }} />Bagged in stock</span>
-                <span><i style={{ background: 'var(--navy)' }} />Bulk in stock</span>
+                <span><i style={{ background: 'var(--bronze)' }} />Bagged in stock</span>
+                <span><i style={{ background: 'var(--gold)' }} />Bulk in stock</span>
                 <span><i style={{ background: 'var(--tint)' }} />Still to receive</span>
               </div>
             </div>

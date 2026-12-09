@@ -93,7 +93,7 @@ function FileForm({ draft, setDraft, lookups }: { draft: Draft; setDraft: (d: Dr
   }
 
   return (
-    <div className="card mt" style={{ borderColor: 'var(--coral)' }}>
+    <div className="card mt" style={{ borderColor: 'var(--gold)' }}>
       <h3>{draft.fileNo ? <>Update manifest · <span className="mono">{draft.fileNo}</span></> : 'New file'}</h3>
       {draft.locked && <p className="calc"><Pill tone="warn">Locked</Pill> Bagging is closed or final billing is raised, so BL quantities can no longer change.</p>}
       {draft.hasInvoices && !draft.locked && <p className="calc"><Pill tone="warn">Note</Pill> Invoices exist on this file: the client cannot change, and a changed manifest is corrected in the final invoice true-up.</p>}

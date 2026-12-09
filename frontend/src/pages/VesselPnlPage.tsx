@@ -56,7 +56,7 @@ export default function VesselPnlPage() {
                       <tr key={v.vesselId}>
                         <td><b>{v.vessel}</b></td><td>{v.clients || '—'}</td><td className="n">{f0(v.receivedMt)}</td>
                         <td className="n">{f2(v.totalRevenue)}</td><td className="n">{f2(v.totalCost)}</td>
-                        <td className="n"><b style={{ color: v.grossProfit < 0 ? 'var(--coral)' : undefined }}>{f2(v.grossProfit)}</b></td>
+                        <td className="n"><b style={{ color: v.grossProfit < 0 ? 'var(--red)' : undefined }}>{f2(v.grossProfit)}</b></td>
                         <td className="n">{v.totalRevenue ? `${f2(v.marginPct)}%` : '—'}</td>
                         <td className="n">{v.receivedMt ? f2(v.grossProfitPerMt) : '—'}</td>
                         <td><button className={v.vesselId === P.vesselId ? '' : 'gh'} onClick={() => { setVesselId(v.vesselId); setCv(0) }}>{v.vesselId === P.vesselId ? 'Viewing' : 'View'}</button></td>
@@ -77,7 +77,7 @@ export default function VesselPnlPage() {
               </div>
               <div className="grid g2">
                 <div className="card"><h3>Revenue</h3>{lines(P.revenue, 'var(--teal)')}</div>
-                <div className="card"><h3>Direct costs</h3>{lines(P.costs, 'var(--coral)')}
+                <div className="card"><h3>Direct costs</h3>{lines(P.costs, 'var(--red)')}
                   {P.reimbursablesPaid > 0 && <p className="note">Pass-through, not in P&amp;L: {usd(P.reimbursablesPaid)} paid for the client, {usd(P.reimbursablesRecharged)} recharged.</p>}
                 </div>
               </div>

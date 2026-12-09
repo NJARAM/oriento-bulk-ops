@@ -132,7 +132,7 @@ export default function WeighbridgePage() {
                           <td className="nw">{t.fileNo}<br /><span className="calc">{t.client}</span></td>
                           {OUT && <><td className="nw">{t.bagSize ?? '—'}</td><td className="n">{f0(t.bags ?? 0)}</td><td className="n">{f2(t.expectedMt ?? 0)}</td></>}
                           <td className="n">{f2(t.grossT)}</td><td className="n">{f2(t.tareT)}</td><td className="n"><b>{f2(t.netMt)}</b></td>
-                          {OUT && <td className="n" style={{ color: Math.abs(v) > t.tolerancePct ? 'var(--coral)' : undefined }}>{signed(v)}%</td>}
+                          {OUT && <td className="n" style={{ color: Math.abs(v) > t.tolerancePct ? 'var(--red)' : undefined }}>{signed(v)}%</td>}
                           <td>
                             {t.status === 'Confirmed' && <><Pill tone="ok">Confirmed</Pill><br /><span className="calc">{t.confirmedBy}</span></>}
                             {t.status === 'Rejected' && <><Pill>Rejected</Pill><br /><span className="calc">{t.rejectReason}</span></>}

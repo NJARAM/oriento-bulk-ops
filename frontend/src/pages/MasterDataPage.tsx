@@ -134,7 +134,7 @@ function MasterList({ tab }: { tab: Tab }) {
       </div>
 
       {draft && (
-        <div className="card mt" style={{ borderColor: 'var(--coral)', maxWidth: 760 }}>
+        <div className="card mt" style={{ borderColor: 'var(--gold)', maxWidth: 760 }}>
           <h3>{draft.id ? `Edit ${tab.singular}` : `New ${tab.singular}`}</h3>
           <div className="row">
             {tab.fields.map(f => (
