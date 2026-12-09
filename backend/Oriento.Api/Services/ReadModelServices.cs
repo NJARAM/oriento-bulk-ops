@@ -74,16 +74,26 @@ public class PortalService(AppDbContext db, StockService stock)
         return new PortalDto(client.Id, client.Name, files.Select(f =>
         {
             var p = pos[f.FileNo];
-            var steps = new (string Label, bool Done)[]
+            // One plain status for the client, in the order the cargo moves.
+            var status = p.ReceivedMt <= 0 ? "Awaiting vessel"
+                : !f.BaggingClosed && p.BagsMade == 0 ? "Discharging"
+                : !f.BaggingClosed ? "Bagging in progress"
+                : TariffStatusService.FullyDispatched(true, p) ? "Completed"
+                : p.DispatchedMt > 0 ? "Dispatching"
+                : "Bagging closed";
+            // The journey follows the status, so the stepper and the badge always agree
+            // (dispatch can start before bagging closes; that shows in the figures, not as a jump in steps).
+            string[] labels = ["Vessel arrived", "Discharging", "Received", "Bagging", "Bagging closed", "Dispatching"];
+            var at = status switch
             {
-                ("Vessel arrived", p.ReceivedMt > 0 || f.DischargedMt > 0),
-                ("Discharging", p.ReceivedMt > 0), ("Received", f.DischargeDone), ("Bagging", p.BagsMade > 0),
-                ("Bagging closed", f.BaggingClosed), ("Dispatching", p.BagsOut > 0 || p.BulkOutMt > 0)
+                "Awaiting vessel" => 0, "Discharging" => 1, "Bagging in progress" => 3,
+                "Bagging closed" => 4, "Dispatching" => 5, _ => labels.Length
             };
-            var last = Array.FindLastIndex(steps, s => s.Done);
-            return new PortalFileDto(f.FileNo, f.Product!.Name, f.Vessel!.Name, f.BillsOfLading.Select(b => b.BlNo).ToList(),
-                steps.Select((s, i) => new MilestoneDto(s.Label, i < last ? "done" : i == last ? "current" : "todo")).ToList(),
-                f.ManifestMt, p.ReceivedMt, p.BagsOnHand, p.BulkOnHandMt, p.DispatchedMt, p.StorageAccrued,
+            return new PortalFileDto(f.FileNo, f.Product!.Name, f.Vessel!.Name, f.Voyage, f.BillsOfLading.Select(b => b.BlNo).ToList(), status,
+                labels.Select((l, i) => new MilestoneDto(l, i < at ? "done" : i == at ? "current" : "todo")).ToList(),
+                f.ManifestMt, p.ReceivedMt, p.BagsOnHand, p.BaggedOnHandMt,
+                p.Bags.Where(b => b.OnHand > 0).Select(b => new BagLineDto(b.BagSizeId, b.BagSize, b.Kg, b.Made, b.Lost, b.Dispatched, b.OnHand, b.OnHandMt)).ToList(),
+                p.BulkOnHandMt, p.DispatchedMt, p.StorageAccrued,
                 inv[f.FileNo].Select(i => i.ToDto()).ToList(), docs[f.FileNo].Select(d => d.ToDto()).ToList());
         }).ToList());
     }

@@ -143,8 +143,8 @@ public record DashboardDto(
 public record MilestoneDto(string Label, string State);
 
 public record PortalFileDto(
-    string FileNo, string Product, string Vessel, List<string> BlNos, List<MilestoneDto> Milestones,
-    decimal ManifestMt, decimal ReceivedMt, int BagsOnHand, decimal BulkOnHandMt, decimal DispatchedMt,
+    string FileNo, string Product, string Vessel, string Voyage, List<string> BlNos, string Status, List<MilestoneDto> Milestones,
+    decimal ManifestMt, decimal ReceivedMt, int BagsOnHand, decimal BaggedOnHandMt, List<BagLineDto> Bags, decimal BulkOnHandMt, decimal DispatchedMt,
     decimal StorageAccrued, List<InvoiceDto> Invoices, List<DocumentDto> Documents);
 
 public record PortalDto(int ClientId, string Client, List<PortalFileDto> Files);

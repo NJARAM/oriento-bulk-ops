@@ -91,8 +91,9 @@ export interface Dashboard {
   billingReady: number; progress: FileProgress[]; alerts: Alert[]; latestTickets: Ticket[]
 }
 export interface PortalFile {
-  fileNo: string; product: string; vessel: string; blNos: string[]; milestones: { label: string; state: 'done' | 'current' | 'todo' }[]
-  manifestMt: number; receivedMt: number; bagsOnHand: number; bulkOnHandMt: number; dispatchedMt: number; storageAccrued: number
+  fileNo: string; product: string; vessel: string; voyage: string; blNos: string[]; status: string
+  milestones: { label: string; state: 'done' | 'current' | 'todo' }[]
+  manifestMt: number; receivedMt: number; bagsOnHand: number; baggedOnHandMt: number; bags: BagLine[]; bulkOnHandMt: number; dispatchedMt: number; storageAccrued: number
   invoices: Invoice[]; documents: CargoDocument[]
 }
 export interface Portal { clientId: number; client: string; files: PortalFile[] }
