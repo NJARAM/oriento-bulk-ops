@@ -21,7 +21,7 @@ public class FilesController(FileService files) : ApiControllerBase
     [Authorize(Policy = Permissions.ManageFiles)]
     public async Task<ActionResult<SaveFileResult>> Create(SaveFileRequest request, CancellationToken ct)
     {
-        var result = await files.CreateAsync(request, ct);
+        var result = await files.CreateAsync(request, CurrentUser, ct);
         return CreatedAtAction(nameof(Get), new { fileNo = result.File.FileNo }, result);
     }
 

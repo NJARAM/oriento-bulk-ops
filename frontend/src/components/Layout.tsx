@@ -13,6 +13,7 @@ const ICONS: Record<string, string> = {
   stock: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/>',
   billing: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   'vessel-pl': '<path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6"/>',
+  reports: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 17v-3M12 17v-6M15 17v-4"/>',
   portal: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   tariffs: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
   master: '<path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
@@ -28,6 +29,8 @@ export const NAV: [path: string, key: string, label: string, perm: Permission, s
   ['/billing', 'billing', 'Billing', 'Staff'],
   ['/billing/reimbursements', 'reimbursements', 'Reimbursements', 'Staff', true],
   ['/vessel-pl', 'vessel-pl', 'Vessel P&L', 'Staff'],
+  ['/reports', 'reports', 'Reports', 'Staff'],
+  ['/reports/stock-ledger', 'stock-ledger', 'Stock ledger', 'Staff', true],
   ['/portal', 'portal', 'Client portal', 'ViewPortal'],
   ['/tariffs', 'tariffs', 'Tariffs', 'Staff'],
   ['/master-data', 'master', 'Master data', 'Staff'],
@@ -93,7 +96,7 @@ export default function Layout() {
         </div>
         <nav aria-label="Modules">
           {items.map(([path, key, label, , sub]) => (
-            <NavLink key={key} to={path} end={path === '/' || path === '/billing'} className={sub ? 'sub' : undefined}>
+            <NavLink key={key} to={path} end={path === '/' || path === '/billing' || path === '/reports'} className={sub ? 'sub' : undefined}>
               {sub ? <span className="sub-dot" aria-hidden="true" /> : <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[key] }} />}
               <span>{label}</span>
               {key === 'weighbridge' && pending > 0 && <span className="badge" aria-label={`${pending} tickets pending`}>{pending}</span>}

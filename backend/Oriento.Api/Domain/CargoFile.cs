@@ -15,6 +15,8 @@ public class CargoFile
     public Client? Client { get; set; }
     public int ProductId { get; set; }
     public Product? Product { get; set; }
+    /// <summary>Where the cargo goes after the terminal (town, country or consignee site), captured when the file is opened.</summary>
+    public string? Destination { get; set; }
 
     /// <summary>Sum of the BL quantities; kept in step by <see cref="RecalculateManifest"/>.</summary>
     public decimal ManifestMt { get; set; }

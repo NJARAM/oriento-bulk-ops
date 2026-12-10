@@ -42,6 +42,11 @@ const TABS: Tab[] = [
     fields: [{ key: 'name', label: 'Category name', required: true }],
   },
   {
+    key: 'port-charges', label: 'Port charges', singular: 'port charge', api: api.master.portCharges as unknown as ListApi, perm: 'ManageCosts',
+    note: 'Charge types offered on each line of Billing → Reimbursements (costs paid on a client’s behalf and recharged to them).',
+    fields: [{ key: 'name', label: 'Port charge', required: true }],
+  },
+  {
     key: 'document-types', label: 'Document types', singular: 'document type', api: api.master.documentTypes as unknown as ListApi, perm: 'ManageMasterData',
     note: 'Types offered when loading a document onto a file.',
     fields: [{ key: 'name', label: 'Document type', required: true }],

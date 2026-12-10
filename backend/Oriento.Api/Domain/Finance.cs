@@ -40,9 +40,37 @@ public class ReimbursableCost
 {
     public int Id { get; set; }
     public string FileNo { get; set; } = "";
+    /// <summary>Port charge type from master data. Null on lines recorded before charge types existed.</summary>
+    public int? PortChargeId { get; set; }
+    public PortCharge? PortCharge { get; set; }
     public string Description { get; set; } = "";
     public decimal Amount { get; set; }
     public DateOnly PaidOn { get; set; }
+    public string? InvoiceNo { get; set; }
+}
+
+/// <summary>
+/// An invoice someone has asked to raise. Nothing is invoiced or journalised until a different user approves it;
+/// the amount is recalculated at approval from that day's figures.
+/// </summary>
+public class InvoiceRequest
+{
+    public int Id { get; set; }
+    public string FileNo { get; set; } = "";
+    public InvoiceRequestKind Kind { get; set; }
+    /// <summary>For <see cref="InvoiceRequestKind.Recharge"/>: the reimbursable cost to recharge.</summary>
+    public int? ReimbursableId { get; set; }
+    public string Description { get; set; } = "";
+    /// <summary>Amount when requested, shown to the approver. The invoice uses the amount at approval.</summary>
+    public decimal Amount { get; set; }
+    public ApprovalStatus Status { get; set; } = ApprovalStatus.Pending;
+    public int RequestedById { get; set; }
+    public string RequestedBy { get; set; } = "";
+    public DateTimeOffset RequestedAt { get; set; } = DateTimeOffset.UtcNow;
+    public int? DecidedById { get; set; }
+    public string? DecidedBy { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+    public string? RejectReason { get; set; }
     public string? InvoiceNo { get; set; }
 }
 
@@ -90,6 +118,12 @@ public static class MasterDefaults
     [
         "Equipment hire & fuel", "Consumables", "Tally & weighbridge clerks",
         "Security & yard", "Stevedoring (subcontract)", "Other direct costs"
+    ];
+
+    public static readonly string[] PortCharges =
+    [
+        "Port handling", "GSLA charges", "Wharfage", "Amendment charges", "Vessel trimming cost",
+        "Transport cost", "Agency fees", "Other reimbursement"
     ];
 
     public static readonly string[] DocumentTypes =

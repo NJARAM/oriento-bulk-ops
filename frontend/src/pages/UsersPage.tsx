@@ -9,7 +9,7 @@ import { stamp } from '../lib/format'
 const permLabel: Record<string, string> = {
   Staff: 'Operations console', ManageFiles: 'Files & documents', ConfirmInbound: 'Confirm inbound', ConfirmOutbound: 'Confirm dispatch',
   SimulateTickets: 'Simulate tickets', ApproveVariance: 'Approve variance', PostBagging: 'Bagging',
-  CloseBagging: 'Close bagging', ManageBilling: 'Billing', ManageCosts: 'Vessel costs', ManageTariffs: 'Tariffs', ManageUsers: 'Users',
+  CloseBagging: 'Close bagging', ApproveBagging: 'Approve bagging', ApproveInvoices: 'Approve invoices', ManageBilling: 'Billing', ManageCosts: 'Vessel costs', ManageTariffs: 'Tariffs', ManageUsers: 'Users',
   ManageMasterData: 'Master data', ManageSettings: 'Settings (dummy tickets)', ViewPortal: 'Client portal',
 }
 

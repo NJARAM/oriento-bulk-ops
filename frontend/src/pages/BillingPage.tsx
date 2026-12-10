@@ -1,7 +1,8 @@
 import { Link } from 'react-router'
 import { api } from '../api/client'
-import type { FileBilling } from '../api/types'
+import type { FileBilling, InvoiceRequestKind } from '../api/types'
 import { useAuth } from '../components/AuthContext'
+import { InvoiceApprovals } from '../components/InvoiceApprovals'
 import { Loader, PageHeader, Pill } from '../components/ui'
 import { useAction, useApi } from '../hooks/useApi'
 import { day, f0, f2, kindLabel, usd } from '../lib/format'
@@ -12,7 +13,8 @@ export default function BillingPage() {
 
   return (
     <>
-      <PageHeader title="Billing" sub="Handling is billed in two events per file: the advance % on the manifested (or discharged) quantity, then the balance on the actual received quantity once bagging is closed. Every amount uses the rates on that file's tariff." />
+      <PageHeader title="Billing" sub="Handling is billed in two events per file: the advance % on the manifested (or discharged) quantity, then the balance on the actual received quantity once bagging is closed. Every amount uses the rates on that file's tariff. Each invoice is requested by one user and raised when another approves it." />
+      <InvoiceApprovals />
       <Loader data={files.data} error={files.error}>
         {list => list.map(f => <FileCard key={f.fileNo} f={f} />)}
       </Loader>
@@ -45,11 +47,18 @@ function FileCard({ f }: { f: FileBilling }) {
   const st2 = f.final ? 'done' : f.canRaiseFinal ? 'ready' : ''
   const st3 = f.canRaiseStorage ? 'ready' : f.storageInvoiced > 0 ? 'done' : ''
   const finalShown = f.baggingClosed || f.final
+  const pendingOf = (k: InvoiceRequestKind) => f.pendingRequests.find(r => r.kind === k)
+  const waiting = (k: InvoiceRequestKind) => {
+    const r = pendingOf(k)
+    return r ? <Pill tone="warn">Awaiting approval · requested by {r.requestedBy}</Pill> : null
+  }
+  const request = (k: InvoiceRequestKind, call: () => Promise<unknown>) =>
+    run(call, `${k === 'Final' && f.finalIsCreditNote ? 'Credit note' : k[0] + k.slice(1).toLowerCase() + ' invoice'} on ${f.fileNo} sent for approval`)
 
   return (
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="row between" style={{ alignItems: 'baseline' }}>
-        <h3 style={{ flex: '1 1 auto' }}>File {f.fileNo} · {f.client} · {f.product} · {f.vessel}</h3>
+        <h3 style={{ flex: '1 1 auto' }}>File {f.fileNo} · {f.client} · {f.product} · {f.vessel}{f.destination ? ` → ${f.destination}` : ''}</h3>
         {f.hasTariff
           ? <span className="calc none">Tariff{f.tariffActive ? '' : ' (inactive)'}: {usd(f.handlingRate)}/MT · advance {f.advancePct}% · storage {usd(f.storageRate)}/MT/day after {f.freeDays} days · <Link to={`/tariffs?file=${encodeURIComponent(f.fileNo)}`}>view</Link></span>
           : <span className="none"><Pill tone="warn">No tariff</Pill> <Link to={`/tariffs?new=${encodeURIComponent(f.fileNo)}`}>Create tariff</Link></span>}
@@ -63,7 +72,8 @@ function FileCard({ f }: { f: FileBilling }) {
           <div className="calc">{f0(f.advanceBasisMt)} MT × {f.advance ? 'billed' : `${f.advancePct}%`} × {usd(f.handlingRate)}</div>
           <p>{f.advance
             ? <Pill tone="ok">{f.advance.invoiceNo} · {day(f.advance.issuedOn)}</Pill>
-            : <button className="co" disabled={!mb || !f.canRaiseAdvance || busy} onClick={() => run(() => api.billing.advance(f.fileNo), i => `${i.invoiceNo} raised: ${usd(i.amount)}`)}>Raise advance invoice</button>}
+            : pendingOf('Advance') ? waiting('Advance')
+            : <button className="co" disabled={!mb || !f.canRaiseAdvance || busy} onClick={() => request('Advance', () => api.billing.advance(f.fileNo))}>Request advance invoice</button>}
           </p>
         </div>
 
@@ -87,9 +97,10 @@ function FileCard({ f }: { f: FileBilling }) {
           )}
           <p>{f.final
             ? <Pill tone="ok">{f.final.invoiceNo} · {kindLabel[f.final.kind]} · {day(f.final.issuedOn)}</Pill>
+            : pendingOf('Final') ? waiting('Final')
             : <>
-                <button className="co" disabled={!mb || !f.canRaiseFinal || busy} onClick={() => run(() => api.billing.final(f.fileNo), i => `${i.invoiceNo} raised: ${usd(i.amount)}`)}>
-                  {f.finalIsCreditNote ? 'Raise credit note' : 'Raise final invoice'}
+                <button className="co" disabled={!mb || !f.canRaiseFinal || busy} onClick={() => request('Final', () => api.billing.final(f.fileNo))}>
+                  {f.finalIsCreditNote ? 'Request credit note' : 'Request final invoice'}
                 </button>{' '}
                 {f.finalBlockedReason && <Pill>{f.finalBlockedReason}</Pill>}
               </>}
@@ -104,7 +115,8 @@ function FileCard({ f }: { f: FileBilling }) {
             Accrued {usd(f.storageAccrued)} over {f.chargeableDays} chargeable days · invoiced {usd(f.storageInvoiced)}
             <br />Total handling at actual: {f.receivedMt ? usd(f.actualValue) : '—'}
           </div>
-          <p><button className="co" disabled={!mb || !f.canRaiseStorage || busy} onClick={() => run(() => api.billing.storage(f.fileNo), i => `${i.invoiceNo} raised: ${usd(i.amount)}`)}>Raise storage invoice</button></p>
+          <p>{pendingOf('Storage') ? waiting('Storage')
+            : <button className="co" disabled={!mb || !f.canRaiseStorage || busy} onClick={() => request('Storage', () => api.billing.storage(f.fileNo))}>Request storage invoice</button>}</p>
         </div>
       </div>
     </div>

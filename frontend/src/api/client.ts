@@ -93,6 +93,7 @@ export const api = {
     bagSizes: master<T.BagSizeRow, SaveBagSize>('bag-sizes'),
     costCategories: master<T.MasterRow, SaveNamed>('cost-categories'),
     documentTypes: master<T.MasterRow, SaveNamed>('document-types'),
+    portCharges: master<T.MasterRow, SaveNamed>('port-charges'),
   },
 
   dashboard: () => get<T.Dashboard>('/dashboard'),
@@ -125,19 +126,25 @@ export const api = {
   stock: {
     list: () => get<T.StockRow[]>('/stock'),
     movements: (no: string) => get<T.Movement[]>(`/stock/${enc(no)}/movements`),
-    bagging: (fileNo: string, bagSizeId: number, shift: T.BaggingShift, bulkMt: number, bags: number) => post<T.Movement>('/stock/bagging', { fileNo, bagSizeId, shift, bulkMt, bags }),
+    bagging: (fileNo: string, bagSizeId: number, shift: T.BaggingShift, bulkMt: number, bags: number) => post<T.BaggingEntry>('/stock/bagging', { fileNo, bagSizeId, shift, bulkMt, bags }),
+    baggingEntries: (status?: T.ApprovalStatus) => get<T.BaggingEntry[]>(`/stock/bagging${q({ status })}`),
+    approveBagging: (id: number) => post<T.BaggingEntry>(`/stock/bagging/${id}/approve`),
+    rejectBagging: (id: number, reason: string) => post<T.BaggingEntry>(`/stock/bagging/${id}/reject`, { reason }),
     closeBagging: (no: string, force = false) => post<{ receivedMt: number }>(`/stock/${enc(no)}/close-bagging${q({ force: force ? 'true' : undefined })}`),
   },
 
   billing: {
     files: () => get<T.FileBilling[]>('/billing/files'),
-    advance: (no: string) => post<T.Invoice>(`/billing/files/${enc(no)}/advance`),
-    final: (no: string) => post<T.Invoice>(`/billing/files/${enc(no)}/final`),
-    storage: (no: string) => post<T.Invoice>(`/billing/files/${enc(no)}/storage`),
+    advance: (no: string) => post<T.InvoiceRequest>(`/billing/files/${enc(no)}/advance`),
+    final: (no: string) => post<T.InvoiceRequest>(`/billing/files/${enc(no)}/final`),
+    storage: (no: string) => post<T.InvoiceRequest>(`/billing/files/${enc(no)}/storage`),
+    requests: (status?: T.ApprovalStatus) => get<T.InvoiceRequest[]>(`/billing/requests${q({ status })}`),
+    approveRequest: (id: number) => post<T.Invoice>(`/billing/requests/${id}/approve`),
+    rejectRequest: (id: number, reason: string) => post<T.InvoiceRequest>(`/billing/requests/${id}/reject`, { reason }),
     invoices: () => get<T.Invoice[]>('/billing/invoices'),
     reimbursables: () => get<T.Reimbursable[]>('/billing/reimbursables'),
-    addReimbursables: (lines: { fileNo: string; description: string; amount: number; paidOn: string | null }[]) => post<T.Reimbursable[]>('/billing/reimbursables/batch', { lines }),
-    recharge: (id: number) => post<T.Invoice>(`/billing/reimbursables/${id}/recharge`),
+    addReimbursables: (lines: { fileNo: string; portChargeId: number | null; description: string; amount: number; paidOn: string | null }[]) => post<T.Reimbursable[]>('/billing/reimbursables/batch', { lines }),
+    recharge: (id: number) => post<T.InvoiceRequest>(`/billing/reimbursables/${id}/recharge`),
   },
 
   pnl: {

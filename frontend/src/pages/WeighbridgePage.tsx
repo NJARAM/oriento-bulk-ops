@@ -27,8 +27,8 @@ export default function WeighbridgePage() {
   const canAct = can(OUT ? 'ConfirmOutbound' : 'ConfirmInbound')
   const list = tickets.data ?? []
   const vessel = lookups.data?.vessels.find(v => v.id === vesselId)
-  // Confirmation is per vessel: tickets are selectable only once a vessel is chosen.
-  const selectable = canAct && vesselId ? list.filter(t => t.status === 'Pending' && !t.needsVarianceApproval) : []
+  // Tick any pending tickets; the API confirms them one vessel at a time, so a mixed selection is sent per vessel.
+  const selectable = canAct ? list.filter(t => t.status === 'Pending' && !t.needsVarianceApproval) : []
   const sel = selectable.filter(t => selected.has(t.ticketNo))
   const selMt = sel.reduce((a, t) => a + t.netMt, 0)
   const selBags = sel.reduce((a, t) => a + (t.bags ?? 0), 0)
@@ -37,10 +37,23 @@ export default function WeighbridgePage() {
   const toggle = (no: string, on: boolean) => setSelected(s => { const n = new Set(s); if (on) n.add(no); else n.delete(no); return n })
   const reset = () => { setSelected(new Set()); setOpen(null) }
 
+  const selVessels = [...new Map(sel.map(t => [t.vesselId, t.vessel])).entries()]
   const confirm = async () => {
-    const r = await run(() => api.weighbridge.confirm(sel.map(t => t.ticketNo), vesselId),
-      r => OUT ? `${vessel?.name}: ${r.confirmed} dispatch ticket(s) confirmed, ${f0(r.bagsDispatched)} bags out of stock`
-               : `${vessel?.name}: ${r.confirmed} ticket(s) confirmed, ${f2(r.receivedMt)} MT added to stock`)
+    const r = await run(async () => {
+      const total = { confirmed: 0, receivedMt: 0, bagsDispatched: 0 }
+      for (const [vid, name] of selVessels) {
+        try {
+          const x = await api.weighbridge.confirm(sel.filter(t => t.vesselId === vid).map(t => t.ticketNo), vid)
+          total.confirmed += x.confirmed; total.receivedMt += x.receivedMt; total.bagsDispatched += x.bagsDispatched
+        } catch (e) {
+          // Vessels already done stay done: refresh so they drop out of the selection, and say which one failed.
+          if (total.confirmed) { setSelected(new Set()); void tickets.reload(); void summary.reload() }
+          throw new Error(`${total.confirmed ? `${total.confirmed} ticket(s) confirmed. ` : ''}${name}: ${e instanceof Error ? e.message : String(e)}`)
+        }
+      }
+      return total
+    }, r => OUT ? `${r.confirmed} dispatch ticket(s) confirmed, ${f0(r.bagsDispatched)} bags out of stock`
+                : `${r.confirmed} ticket(s) accepted into the warehouse, ${f2(r.receivedMt)} MT added to stock`)
     if (r) setSelected(new Set())
   }
   const reject = async (t: Ticket) => {
@@ -73,7 +86,7 @@ export default function WeighbridgePage() {
           <div style={{ flex: '2 1 280px' }}>
             <label htmlFor="wv">Vessel</label>
             <select id="wv" value={vesselId} onChange={e => { setVesselId(Number(e.target.value)); reset() }}>
-              <option value={0}>All vessels (view only)</option>
+              <option value={0}>All vessels</option>
               {(lookups.data?.vessels ?? []).map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select>
           </div>
@@ -92,9 +105,9 @@ export default function WeighbridgePage() {
           <button style={{ flex: '1 1 auto' }} className={OUT ? '' : 'gh'} role="tab" aria-selected={OUT} onClick={() => { setDir('Out'); reset() }}>Outbound tickets ({s?.pendingOut ?? 0})</button>
         </div>
         <p className="calc" style={{ margin: '12px 0 0' }}>
-          {!vesselId ? <b>Choose a vessel to confirm its tickets. </b> : null}
+          {canAct && <b>Tick the tickets, then {OUT ? 'confirm the dispatch' : 'accept the cargo into the warehouse'} below. </b>}
           {OUT ? 'Outbound: confirming deducts bags of the stated size from stock. Tickets outside the file’s tolerance need supervisor approval first.'
-               : "Inbound: confirming adds the net weight to the file's stock."} Click a ticket number for the API payload and actions.
+               : "Inbound: accepting adds the net weight to the file's stock."} Click a ticket number for the API payload and actions.
         </p>
 
         <div className="scroll" style={{ marginTop: 8 }}>
@@ -121,7 +134,7 @@ export default function WeighbridgePage() {
                     return (
                       <Fragment key={t.ticketNo}>
                         <tr>
-                          <td>{t.status === 'Pending' && canAct && vesselId > 0 && (
+                          <td>{t.status === 'Pending' && canAct && (
                             <input type="checkbox" aria-label={`Select ${t.ticketNo}`} checked={selected.has(t.ticketNo)}
                               disabled={t.needsVarianceApproval} onChange={e => toggle(t.ticketNo, e.target.checked)} />)}
                           </td>
@@ -191,14 +204,13 @@ export default function WeighbridgePage() {
 
         <div className="row between" style={{ marginTop: 14 }}>
           <div style={{ flex: '1 1 260px' }}>
-            {vessel && <><b>{vessel.name}</b> · </>}<b>{sel.length}</b> selected · <span className="mono">{f2(selMt)} MT</span>
+            <b>{sel.length}</b> selected · <span className="mono">{f2(selMt)} MT</span>
             {OUT && <> · <span className="mono">{f0(selBags)} bags</span></>}
+            {selVessels.length > 0 && <> · {selVessels.map(([, n]) => n).join(', ')}</>}
           </div>
           {!canAct
             ? <span className="calc none">View only: your role does not confirm {OUT ? 'outbound' : 'inbound'} tickets.</span>
-            : !vesselId
-              ? <span className="calc none">Choose a vessel above to confirm.</span>
-              : <button className="co none" disabled={!sel.length || busy} onClick={confirm}>{OUT ? 'Confirm dispatch' : 'Confirm into stock'} for {vessel?.name} ({sel.length})</button>}
+            : <button className="co none" disabled={!sel.length || busy} onClick={confirm}>{OUT ? 'Confirm dispatch' : 'Accept into warehouse'} ({sel.length})</button>}
         </div>
       </div>
 

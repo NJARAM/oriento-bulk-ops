@@ -6,8 +6,11 @@ using Oriento.Api.Dtos;
 
 namespace Oriento.Api.Services;
 
-/// <summary>Cargo files (manifest register) and their bills of lading. A file's tariff is created separately under Tariffs.</summary>
-public class FileService(AppDbContext db, IClock clock, NumberService numbers, StockService stock)
+/// <summary>
+/// Cargo files (manifest register) and their bills of lading. Each new file gets its tariff from the defaults straight
+/// away, so billing is active as soon as the manifest is saved; agreed rates are then adjusted under Tariffs.
+/// </summary>
+public class FileService(AppDbContext db, IClock clock, NumberService numbers, StockService stock, TariffService tariffs)
 {
     public async Task<List<CargoFileDto>> ListAsync(CancellationToken ct = default)
     {
@@ -22,25 +25,32 @@ public class FileService(AppDbContext db, IClock clock, NumberService numbers, S
         return (await ToDtosAsync([f], ct))[0];
     }
 
-    public async Task<SaveFileResult> CreateAsync(SaveFileRequest r, CancellationToken ct = default)
+    public async Task<SaveFileResult> CreateAsync(SaveFileRequest r, string user, CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(r.Destination)) throw new DomainException("Enter the cargo destination");
         var (bls, vessel) = await ValidateAsync(r, null, ct);
+        var defaults = await tariffs.GetDefaultsAsync(ct);
         var no = await numbers.NextFileNoAsync(clock.Today, ct);
+        var tariff = FileTariff.FromDefaults(no, defaults);
+        tariff.CreatedBy = user;
         var f = new CargoFile
         {
             FileNo = no, Vessel = vessel, VesselId = vessel.Id, Voyage = r.Voyage.Trim(), Eta = r.Eta,
-            ClientId = r.ClientId, ProductId = r.ProductId, BillsOfLading = bls
+            ClientId = r.ClientId, ProductId = r.ProductId, Destination = r.Destination.Trim(), BillsOfLading = bls, Tariff = tariff
         };
         f.RecalculateManifest();
         db.Files.Add(f);
         await db.SaveChangesAsync(ct);
-        return new SaveFileResult(await GetAsync(f.FileNo, ct), "Next: create this file's tariff under Tariffs. Invoices can be raised once it exists.");
+        return new SaveFileResult(await GetAsync(f.FileNo, ct),
+            "Billing is active at the default rates. Change the agreed rates under Tariffs before raising the advance if they differ.");
     }
 
     public async Task<SaveFileResult> UpdateAsync(string fileNo, SaveFileRequest r, CancellationToken ct = default)
     {
         var f = await db.Files.Include(x => x.BillsOfLading).Include(x => x.Client).SingleOrDefaultAsync(x => x.FileNo == fileNo, ct)
                 ?? throw DomainException.NotFound($"File {fileNo}");
+        // Files opened before destinations were captured may stay blank; once set, a destination cannot be cleared.
+        if (string.IsNullOrWhiteSpace(r.Destination) && f.Destination is not null) throw new DomainException("Enter the cargo destination");
         var (bls, vessel) = await ValidateAsync(r, f, ct);
         var invoices = await db.Invoices.AsNoTracking().Where(i => i.FileNo == fileNo).ToListAsync(ct);
         var newQty = bls.Sum(b => b.QuantityMt);
@@ -62,6 +72,7 @@ public class FileService(AppDbContext db, IClock clock, NumberService numbers, S
         f.Eta = r.Eta;
         f.ClientId = r.ClientId;
         f.ProductId = r.ProductId;
+        f.Destination = string.IsNullOrWhiteSpace(r.Destination) ? null : r.Destination.Trim();
         db.BillsOfLading.RemoveRange(f.BillsOfLading.Where(b => bls.All(n => n.BlNo != b.BlNo)));
         foreach (var n in bls)
         {
@@ -138,7 +149,7 @@ public class FileService(AppDbContext db, IClock clock, NumberService numbers, S
             var received = pos.GetValueOrDefault(f.FileNo)?.ReceivedMt ?? 0;
             var hasInv = invoiced.TryGetValue(f.FileNo, out var hasFinal);
             return new CargoFileDto(f.FileNo, f.VesselId, f.Vessel?.Name ?? "", f.Voyage, f.Eta,
-                f.ClientId, f.Client?.Name ?? "", f.ProductId, f.Product?.Name ?? "",
+                f.ClientId, f.Client?.Name ?? "", f.ProductId, f.Product?.Name ?? "", f.Destination,
                 f.ManifestMt, f.DischargedMt, received, f.DischargeDone, f.BaggingClosed, f.FirstReceiptOn,
                 f.StatusLabel(received), hasInv, f.BaggingClosed || hasFinal,
                 f.BillsOfLading.OrderBy(b => b.BlNo).Select(b => b.ToDto()).ToList());

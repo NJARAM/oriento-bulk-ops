@@ -18,6 +18,10 @@ public class DashboardService(AppDbContext db, IClock clock, StockService stock,
         var pendIn = await db.Tickets.CountAsync(x => x.Status == TicketStatus.Pending && x.Direction == TicketDirection.In, ct);
         var pendOut = await db.Tickets.CountAsync(x => x.Status == TicketStatus.Pending && x.Direction == TicketDirection.Out, ct);
         if (pendIn + pendOut > 0) alerts.Add(new("warn", $"Weighbridge: {pendIn} inbound and {pendOut} outbound tickets awaiting confirmation"));
+        var pendBagging = await db.BaggingEntries.CountAsync(x => x.Status == ApprovalStatus.Pending, ct);
+        if (pendBagging > 0) alerts.Add(new("warn", $"Stock control: {pendBagging} bagging entr{(pendBagging == 1 ? "y" : "ies")} awaiting approval"));
+        var pendInvoices = await db.InvoiceRequests.CountAsync(x => x.Status == ApprovalStatus.Pending, ct);
+        if (pendInvoices > 0) alerts.Add(new("warn", $"Billing: {pendInvoices} invoice request{(pendInvoices == 1 ? "" : "s")} awaiting approval"));
 
         decimal ready = 0;
         foreach (var f in files)
@@ -89,7 +93,7 @@ public class PortalService(AppDbContext db, StockService stock)
                 "Awaiting vessel" => 0, "Discharging" => 1, "Bagging in progress" => 3,
                 "Bagging closed" => 4, "Dispatching" => 5, _ => labels.Length
             };
-            return new PortalFileDto(f.FileNo, f.Product!.Name, f.Vessel!.Name, f.Voyage, f.BillsOfLading.Select(b => b.BlNo).ToList(), status,
+            return new PortalFileDto(f.FileNo, f.Product!.Name, f.Vessel!.Name, f.Voyage, f.Destination, f.BillsOfLading.Select(b => b.BlNo).ToList(), status,
                 labels.Select((l, i) => new MilestoneDto(l, i < at ? "done" : i == at ? "current" : "todo")).ToList(),
                 f.ManifestMt, p.ReceivedMt, p.BagsOnHand, p.BaggedOnHandMt,
                 p.Bags.Where(b => b.OnHand > 0).Select(b => new BagLineDto(b.BagSizeId, b.BagSize, b.Kg, b.Made, b.Lost, b.Dispatched, b.OnHand, b.OnHandMt)).ToList(),

@@ -64,6 +64,7 @@ function FileView({ f }: { f: PortalFile }) {
             <div className="portal-tags">
               <span className="tag tag-product">{f.product}</span>
               <span className="tag">{f.vessel}{f.voyage ? ` · ${f.voyage}` : ''}</span>
+              {f.destination && <span className="tag">To {f.destination}</span>}
               {f.blNos.map(b => <span key={b} className="tag tag-mono">BL {b}</span>)}
             </div>
           </div>

@@ -56,6 +56,31 @@ public class StockMovement
     public string RecordedBy { get; set; } = "";
 }
 
+/// <summary>
+/// A bagging shift entered by one user. Stock only changes when a different user approves it, which writes the
+/// <see cref="StockMovement"/>. Rejected entries stay for the record.
+/// </summary>
+public class BaggingEntry
+{
+    public int Id { get; set; }
+    public string FileNo { get; set; } = "";
+    public DateOnly OccurredOn { get; set; }
+    public BaggingShift Shift { get; set; }
+    public int BagSizeId { get; set; }
+    public BagSize? BagSize { get; set; }
+    public decimal BulkMt { get; set; }
+    public int Bags { get; set; }
+    public ApprovalStatus Status { get; set; } = ApprovalStatus.Pending;
+    public int RequestedById { get; set; }
+    public string RequestedBy { get; set; } = "";
+    public DateTimeOffset RequestedAt { get; set; } = DateTimeOffset.UtcNow;
+    public int? DecidedById { get; set; }
+    public string? DecidedBy { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+    public string? RejectReason { get; set; }
+    public long? MovementId { get; set; }
+}
+
 public class CargoDocument
 {
     public int Id { get; set; }

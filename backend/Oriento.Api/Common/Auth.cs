@@ -24,6 +24,8 @@ public static class Permissions
     public const string ApproveVariance = "ApproveVariance";
     public const string PostBagging = "PostBagging";
     public const string CloseBagging = "CloseBagging";
+    public const string ApproveBagging = "ApproveBagging";
+    public const string ApproveInvoices = "ApproveInvoices";
     public const string ManageBilling = "ManageBilling";
     public const string ManageCosts = "ManageCosts";
     public const string ManageTariffs = "ManageTariffs";
@@ -44,7 +46,10 @@ public static class Permissions
         [ApproveVariance] = [Admin, OperationsManager, Supervisor],
         [PostBagging] = [Admin, OperationsManager, Supervisor, StoresClerk],
         [CloseBagging] = [Admin, OperationsManager, Supervisor],
+        // Maker-checker: the approver must also be a different user from whoever entered the record.
+        [ApproveBagging] = [Admin, OperationsManager, Supervisor],
         [ManageBilling] = [Admin, OperationsManager, FinanceOfficer],
+        [ApproveInvoices] = [Admin, OperationsManager, FinanceOfficer],
         [ManageCosts] = [Admin, OperationsManager, FinanceOfficer],
         [ManageTariffs] = [Admin, OperationsManager],
         [ManageUsers] = [Admin],

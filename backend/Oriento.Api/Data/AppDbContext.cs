@@ -12,6 +12,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CostCategory> CostCategories => Set<CostCategory>();
     public DbSet<BagSize> BagSizes => Set<BagSize>();
     public DbSet<DocumentType> DocumentTypes => Set<DocumentType>();
+    public DbSet<PortCharge> PortCharges => Set<PortCharge>();
 
     // ---- operations ----
     public DbSet<CargoFile> Files => Set<CargoFile>();
@@ -20,6 +21,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<WeighbridgeTicket> Tickets => Set<WeighbridgeTicket>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<CargoDocument> Documents => Set<CargoDocument>();
+    public DbSet<BaggingEntry> BaggingEntries => Set<BaggingEntry>();
 
     // ---- finance ----
     public DbSet<Invoice> Invoices => Set<Invoice>();
@@ -27,6 +29,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ReimbursableCost> Reimbursables => Set<ReimbursableCost>();
     public DbSet<VesselCost> VesselCosts => Set<VesselCost>();
     public DbSet<Tariff> Tariffs => Set<Tariff>();
+    public DbSet<InvoiceRequest> InvoiceRequests => Set<InvoiceRequest>();
 
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<SystemSettings> Settings => Set<SystemSettings>();
@@ -45,6 +48,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Properties<JournalSide>().HaveConversion<string>().HaveMaxLength(4);
         b.Properties<UserRole>().HaveConversion<string>().HaveMaxLength(32);
         b.Properties<BaggingShift>().HaveConversion<string>().HaveMaxLength(8);
+        b.Properties<ApprovalStatus>().HaveConversion<string>().HaveMaxLength(16);
+        b.Properties<InvoiceRequestKind>().HaveConversion<string>().HaveMaxLength(16);
     }
 
     protected override void OnModelCreating(ModelBuilder m)
@@ -70,6 +75,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         m.Entity<CostCategory>(e => { e.Property(x => x.Name).HasMaxLength(80); e.HasIndex(x => x.Name).IsUnique(); });
         m.Entity<BagSize>(e => { e.Property(x => x.Name).HasMaxLength(40); e.HasIndex(x => x.Name).IsUnique(); e.HasIndex(x => x.Kg).IsUnique(); e.Ignore(x => x.Mt); });
         m.Entity<DocumentType>(e => { e.Property(x => x.Name).HasMaxLength(80); e.HasIndex(x => x.Name).IsUnique(); });
+        m.Entity<PortCharge>(e => { e.Property(x => x.Name).HasMaxLength(80); e.HasIndex(x => x.Name).IsUnique(); });
 
         // ---- files ----
         m.Entity<CargoFile>(e =>
@@ -77,6 +83,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasKey(x => x.FileNo);
             e.Property(x => x.FileNo).HasMaxLength(20);
             e.Property(x => x.Voyage).HasMaxLength(40);
+            e.Property(x => x.Destination).HasMaxLength(120);
             e.HasOne(x => x.Vessel).WithMany().HasForeignKey(x => x.VesselId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
@@ -117,6 +124,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(x => x.BagSize).WithMany().HasForeignKey(x => x.BagSizeId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        m.Entity<BaggingEntry>(e =>
+        {
+            e.HasIndex(x => new { x.FileNo, x.Status });
+            e.Property(x => x.RequestedBy).HasMaxLength(120);
+            e.Property(x => x.DecidedBy).HasMaxLength(120);
+            e.Property(x => x.RejectReason).HasMaxLength(300);
+            e.HasOne<CargoFile>().WithMany().HasForeignKey(x => x.FileNo).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.BagSize).WithMany().HasForeignKey(x => x.BagSizeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<StockMovement>().WithMany().HasForeignKey(x => x.MovementId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         m.Entity<CargoDocument>(e =>
         {
             e.HasIndex(x => x.FileNo);
@@ -142,7 +160,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         });
 
         m.Entity<ReimbursableCost>(e =>
-            e.HasOne<CargoFile>().WithMany().HasForeignKey(x => x.FileNo).OnDelete(DeleteBehavior.Restrict));
+        {
+            e.HasOne<CargoFile>().WithMany().HasForeignKey(x => x.FileNo).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.PortCharge).WithMany().HasForeignKey(x => x.PortChargeId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        m.Entity<InvoiceRequest>(e =>
+        {
+            e.Property(x => x.RequestedBy).HasMaxLength(120);
+            e.Property(x => x.DecidedBy).HasMaxLength(120);
+            e.Property(x => x.RejectReason).HasMaxLength(300);
+            e.Property(x => x.InvoiceNo).HasMaxLength(20);
+            e.HasOne<CargoFile>().WithMany().HasForeignKey(x => x.FileNo).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<ReimbursableCost>().WithMany().HasForeignKey(x => x.ReimbursableId).OnDelete(DeleteBehavior.Restrict);
+            // At most one open request per file and kind (per cost line for recharges).
+            e.HasIndex(x => new { x.FileNo, x.Kind, x.ReimbursableId }).IsUnique().HasFilter("\"Status\" = 'Pending'").AreNullsDistinct(false);
+        });
 
         m.Entity<VesselCost>(e =>
         {

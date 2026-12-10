@@ -38,6 +38,7 @@ public static class DbSeeder
             var f = new CargoFile
             {
                 FileNo = no, VesselId = v.Id, Voyage = voyage, Eta = eta, ClientId = c.Id, ProductId = p.Id,
+                Destination = no switch { "ORI-26-0425" => "Lusaka, Zambia", "ORI-26-0431" => "Lubumbashi, DRC", _ => "Mwanza, Tanzania" },
                 DischargedMt = discharged, DischargeDone = dischargeDone, BaggingClosed = baggingClosed,
                 BaggingClosedOn = baggingClosed ? new DateOnly(2026, 10, 19) : null, FirstReceiptOn = firstIn,
                 BillsOfLading = bls.Select(b => new BillOfLading { BlNo = b.No, QuantityMt = b.Qty }).ToList(),

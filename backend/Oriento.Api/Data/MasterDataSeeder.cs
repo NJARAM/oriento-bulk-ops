@@ -19,6 +19,8 @@ public static class MasterDataSeeder
             db.CostCategories.AddRange(MasterDefaults.CostCategories.Select(n => new CostCategory { Name = n }));
         if (!await db.DocumentTypes.AnyAsync(ct))
             db.DocumentTypes.AddRange(MasterDefaults.DocumentTypes.Select(n => new DocumentType { Name = n }));
+        if (!await db.PortCharges.AnyAsync(ct))
+            db.PortCharges.AddRange(MasterDefaults.PortCharges.Select(n => new PortCharge { Name = n }));
         await db.SaveChangesAsync(ct);
 
         if (!await db.Settings.AnyAsync(ct))

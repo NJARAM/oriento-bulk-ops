@@ -14,6 +14,12 @@ public enum JournalSide { Dr, Cr }
 
 public enum BaggingShift { Day, Night }
 
+/// <summary>Maker-checker state of a bagging entry or an invoice request.</summary>
+public enum ApprovalStatus { Pending, Approved, Rejected }
+
+/// <summary>What an invoice request raises once approved.</summary>
+public enum InvoiceRequestKind { Advance, Final, Storage, Recharge }
+
 public enum UserRole
 {
     Admin,

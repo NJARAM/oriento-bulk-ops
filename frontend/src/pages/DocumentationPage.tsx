@@ -8,10 +8,10 @@ import { Loader, PageHeader, Pill } from '../components/ui'
 import { useAction, useApi } from '../hooks/useApi'
 import { day, f0, f2 } from '../lib/format'
 
-interface Draft extends SaveFileRequest { fileNo: string | null; locked: boolean; hasInvoices: boolean; clientName: string; productName: string }
+interface Draft extends SaveFileRequest { fileNo: string | null; locked: boolean; hasInvoices: boolean; clientName: string; productName: string; hadDestination?: boolean }
 
-const blank = (): Draft => ({ fileNo: null, locked: false, hasInvoices: false, vessel: '', voyage: '', eta: new Date().toISOString().slice(0, 10), clientId: 0, productId: 0, clientName: '', productName: '', billsOfLading: [{ blNo: '', quantityMt: 0 }] })
-const fromFile = (f: CargoFile): Draft => ({ fileNo: f.fileNo, locked: f.manifestLocked, hasInvoices: f.hasInvoices, vessel: f.vessel, voyage: f.voyage, eta: f.eta, clientId: f.clientId, productId: f.productId, clientName: f.client, productName: f.product, billsOfLading: f.billsOfLading.map(b => ({ ...b })) })
+const blank = (): Draft => ({ fileNo: null, locked: false, hasInvoices: false, vessel: '', voyage: '', eta: new Date().toISOString().slice(0, 10), clientId: 0, productId: 0, clientName: '', productName: '', destination: '', billsOfLading: [{ blNo: '', quantityMt: 0 }] })
+const fromFile = (f: CargoFile): Draft => ({ fileNo: f.fileNo, locked: f.manifestLocked, hasInvoices: f.hasInvoices, vessel: f.vessel, voyage: f.voyage, eta: f.eta, clientId: f.clientId, productId: f.productId, clientName: f.client, productName: f.product, destination: f.destination ?? '', hadDestination: !!f.destination, billsOfLading: f.billsOfLading.map(b => ({ ...b })) })
 
 export default function DocumentationPage() {
   const files = useApi(api.files.list)
@@ -34,13 +34,13 @@ export default function DocumentationPage() {
           <Loader data={files.data} error={files.error}>
             {list => (
               <table className="stack">
-                <thead><tr><th>File no.</th><th>Vessel / voyage</th><th>Client</th><th>Product</th><th>BL numbers</th><th className="n">Manifest MT</th><th className="n">Received MT</th><th>Status</th><th /></tr></thead>
+                <thead><tr><th>File no.</th><th>Vessel / voyage</th><th>Client</th><th>Product</th><th>Destination</th><th>BL numbers</th><th className="n">Manifest MT</th><th className="n">Received MT</th><th>Status</th><th /></tr></thead>
                 <tbody>
                   {list.map(f => (
                     <tr key={f.fileNo}>
                       <td><b>{f.fileNo}</b></td>
                       <td>{f.vessel}<br /><span className="calc">{f.voyage} · ETA {day(f.eta)}</span></td>
-                      <td>{f.client}</td><td>{f.product}</td>
+                      <td>{f.client}</td><td>{f.product}</td><td>{f.destination ?? <span className="calc">—</span>}</td>
                       <td>{f.billsOfLading.map(b => <div key={b.blNo} className="nw">{b.blNo} <span className="calc">{f0(b.quantityMt)}</span></div>)}</td>
                       <td className="n">{f0(f.manifestMt)}</td><td className="n">{f0(f.receivedMt)}</td>
                       <td><Pill tone={f.baggingClosed ? 'ok' : f.receivedMt > 0 ? 'info' : undefined}>{f.status}</Pill></td>
@@ -80,9 +80,10 @@ function FileForm({ draft, setDraft, lookups }: { draft: Draft; setDraft: (d: Dr
   const products = withCurrent(lookups.products, draft.productId, draft.productName)
 
   const save = async () => {
+    if (!draft.destination.trim() && (!draft.fileNo || draft.hadDestination)) return setErrors('Enter the cargo destination')
     setBusy(true)
     try {
-      const body: SaveFileRequest = { vessel: draft.vessel, voyage: draft.voyage, eta: draft.eta, clientId: draft.clientId, productId: draft.productId, billsOfLading: draft.billsOfLading }
+      const body: SaveFileRequest = { vessel: draft.vessel, voyage: draft.voyage, eta: draft.eta, clientId: draft.clientId, productId: draft.productId, destination: draft.destination.trim(), billsOfLading: draft.billsOfLading }
       const r = draft.fileNo ? await api.files.update(draft.fileNo, body) : await api.files.create(body)
       toast(`File ${r.file.fileNo} ${draft.fileNo ? 'updated' : 'created'}: ${f0(r.file.manifestMt)} MT on ${r.file.billsOfLading.length} BL(s).${r.warning ? ' ' + r.warning : ''}`)
       setDraft(null)
@@ -123,6 +124,13 @@ function FileForm({ draft, setDraft, lookups }: { draft: Draft; setDraft: (d: Dr
         <div><label htmlFor="fvo">Voyage *</label><input id="fvo" value={draft.voyage} onChange={e => set({ voyage: e.target.value })} /></div>
         <div><label htmlFor="feta">ETA</label><input id="feta" type="date" value={draft.eta} onChange={e => set({ eta: e.target.value })} /></div>
       </div>
+      <div className="row" style={{ marginTop: 10 }}>
+        <div style={{ flex: '2 1 320px' }}>
+          <label htmlFor="fdest">Cargo destination *</label>
+          <input id="fdest" list="destList" maxLength={120} value={draft.destination} placeholder="Where the cargo goes, e.g. Lusaka, Zambia" onChange={e => set({ destination: e.target.value })} />
+          <datalist id="destList">{lookups.destinations.map(d => <option key={d} value={d} />)}</datalist>
+        </div>
+      </div>
       <h3 style={{ marginTop: 16 }}>Bills of lading on this file</h3>
       <div className="scroll">
         <table className="stack">
@@ -143,7 +151,7 @@ function FileForm({ draft, setDraft, lookups }: { draft: Draft; setDraft: (d: Dr
         <button className="gh none" disabled={draft.locked} onClick={() => set({ billsOfLading: [...draft.billsOfLading, { blNo: '', quantityMt: 0 }] })}>Add BL</button>
         <div className="none">Total manifest: <b className="mono">{f2(total)} MT</b> on {draft.billsOfLading.length} BL(s)</div>
       </div>
-      {!draft.fileNo && <p className="note">The new file starts with the default tariff. Agreed client rates are set per file under Tariffs.</p>}
+      {!draft.fileNo && <p className="note">The new file starts with the default tariff, so billing is active as soon as it is saved. Agreed client rates are changed per file under Tariffs.</p>}
       <p className="calc err">{errors}</p>
       <div className="row">
         <button className="co" disabled={busy} onClick={save}>{draft.fileNo ? 'Save changes' : 'Create file'}</button>

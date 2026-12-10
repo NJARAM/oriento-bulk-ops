@@ -128,6 +128,80 @@ namespace Oriento.Api.Data.Migrations
                     b.ToTable("BagSizes");
                 });
 
+            modelBuilder.Entity("Oriento.Api.Domain.BaggingEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BagSizeId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Bags")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("BulkMt")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DecidedBy")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int?>("DecidedById")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("FileNo")
+                        .IsRequired()
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<long?>("MovementId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly>("OccurredOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("RejectReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("RequestedById")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Shift")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BagSizeId");
+
+                    b.HasIndex("MovementId");
+
+                    b.HasIndex("FileNo", "Status");
+
+                    b.ToTable("BaggingEntries");
+                });
+
             modelBuilder.Entity("Oriento.Api.Domain.BillOfLading", b =>
                 {
                     b.Property<int>("Id")
@@ -219,6 +293,10 @@ namespace Oriento.Api.Data.Migrations
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Destination")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<bool>("DischargeDone")
                         .HasColumnType("boolean");
@@ -455,6 +533,81 @@ namespace Oriento.Api.Data.Migrations
                     b.ToTable("Invoices");
                 });
 
+            modelBuilder.Entity("Oriento.Api.Domain.InvoiceRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DecidedBy")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int?>("DecidedById")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("FileNo")
+                        .IsRequired()
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("InvoiceNo")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int?>("ReimbursableId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("RejectReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("RequestedById")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReimbursableId");
+
+                    b.HasIndex("FileNo", "Kind", "ReimbursableId")
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 'Pending'");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("FileNo", "Kind", "ReimbursableId"), false);
+
+                    b.ToTable("InvoiceRequests");
+                });
+
             modelBuilder.Entity("Oriento.Api.Domain.JournalEntry", b =>
                 {
                     b.Property<int>("Id")
@@ -512,6 +665,30 @@ namespace Oriento.Api.Data.Migrations
                     b.ToTable("JournalLine");
                 });
 
+            modelBuilder.Entity("Oriento.Api.Domain.PortCharge", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("PortCharges");
+                });
+
             modelBuilder.Entity("Oriento.Api.Domain.Product", b =>
                 {
                     b.Property<int>("Id")
@@ -566,9 +743,14 @@ namespace Oriento.Api.Data.Migrations
                     b.Property<DateOnly>("PaidOn")
                         .HasColumnType("date");
 
+                    b.Property<int?>("PortChargeId")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("FileNo");
+
+                    b.HasIndex("PortChargeId");
 
                     b.ToTable("Reimbursables");
                 });
@@ -874,6 +1056,28 @@ namespace Oriento.Api.Data.Migrations
                     b.Navigation("Client");
                 });
 
+            modelBuilder.Entity("Oriento.Api.Domain.BaggingEntry", b =>
+                {
+                    b.HasOne("Oriento.Api.Domain.BagSize", "BagSize")
+                        .WithMany()
+                        .HasForeignKey("BagSizeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Oriento.Api.Domain.CargoFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileNo")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Oriento.Api.Domain.StockMovement", null)
+                        .WithMany()
+                        .HasForeignKey("MovementId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("BagSize");
+                });
+
             modelBuilder.Entity("Oriento.Api.Domain.BillOfLading", b =>
                 {
                     b.HasOne("Oriento.Api.Domain.CargoFile", "File")
@@ -963,6 +1167,20 @@ namespace Oriento.Api.Data.Migrations
                     b.Navigation("Client");
                 });
 
+            modelBuilder.Entity("Oriento.Api.Domain.InvoiceRequest", b =>
+                {
+                    b.HasOne("Oriento.Api.Domain.CargoFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileNo")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Oriento.Api.Domain.ReimbursableCost", null)
+                        .WithMany()
+                        .HasForeignKey("ReimbursableId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Oriento.Api.Domain.JournalLine", b =>
                 {
                     b.HasOne("Oriento.Api.Domain.JournalEntry", null)
@@ -979,6 +1197,13 @@ namespace Oriento.Api.Data.Migrations
                         .HasForeignKey("FileNo")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Oriento.Api.Domain.PortCharge", "PortCharge")
+                        .WithMany()
+                        .HasForeignKey("PortChargeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("PortCharge");
                 });
 
             modelBuilder.Entity("Oriento.Api.Domain.StockMovement", b =>

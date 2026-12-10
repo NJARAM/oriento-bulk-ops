@@ -62,3 +62,11 @@ public class DocumentType : IMasterData
     public string Name { get; set; } = "";
     public bool IsActive { get; set; } = true;
 }
+
+/// <summary>Port charge type (port handling, wharfage, agency fees…) picked on each reimbursable cost line.</summary>
+public class PortCharge : IMasterData
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public bool IsActive { get; set; } = true;
+}

@@ -28,14 +28,15 @@ public record SaveNamedItemRequest([Required, MaxLength(80)] string Name, bool I
 
 public record LookupsDto(
     List<OptionDto> Clients, List<OptionDto> Products, List<OptionDto> Vessels,
-    List<OptionDto> CostCategories, List<BagSizeOptionDto> BagSizes, List<OptionDto> DocumentTypes);
+    List<OptionDto> CostCategories, List<BagSizeOptionDto> BagSizes, List<OptionDto> DocumentTypes,
+    List<OptionDto> PortCharges, List<string> Destinations);
 
 // ---------- files & documentation ----------
 public record BillOfLadingDto([Required, MaxLength(60)] string BlNo, decimal QuantityMt);
 
 public record CargoFileDto(
     string FileNo, int VesselId, string Vessel, string Voyage, DateOnly Eta,
-    int ClientId, string Client, int ProductId, string Product,
+    int ClientId, string Client, int ProductId, string Product, string? Destination,
     decimal ManifestMt, decimal DischargedMt, decimal ReceivedMt, bool DischargeDone, bool BaggingClosed,
     DateOnly? FirstReceiptOn, string Status, bool HasInvoices, bool ManifestLocked,
     List<BillOfLadingDto> BillsOfLading);
@@ -47,7 +48,8 @@ public record SaveFileRequest(
     DateOnly Eta,
     [Range(1, int.MaxValue, ErrorMessage = "Choose a client")] int ClientId,
     [Range(1, int.MaxValue, ErrorMessage = "Choose a product")] int ProductId,
-    [Required, MinLength(1)] List<BillOfLadingDto> BillsOfLading);
+    [Required, MinLength(1)] List<BillOfLadingDto> BillsOfLading,
+    [MaxLength(120)] string? Destination = null);
 
 public record SaveFileResult(CargoFileDto File, string? Warning);
 
@@ -85,9 +87,17 @@ public record StockRowDto(
     string FileNo, string Client, string Product, string Vessel, int DefaultBagSizeId,
     decimal ReceivedMt, decimal BulkOnHandMt, int BagsMade, int BagsOnHand, decimal BaggedOnHandMt, decimal DispatchedMt, decimal LossMt,
     int TornBags, int RebaggedBags, decimal OnHandMt, bool BaggingClosed, bool Reconciles, decimal ReconDiffMt,
-    int DaysInStore, int ChargeableDays, decimal StorageAccrued, List<BagLineDto> Bags);
+    int DaysInStore, int ChargeableDays, decimal StorageAccrued, List<BagLineDto> Bags,
+    int PendingBaggingEntries, decimal PendingBaggingMt);
 
 public record BaggingRequest([Required] string FileNo, [Range(1, int.MaxValue)] int BagSizeId, BaggingShift Shift, [Range(0.001, 100_000)] decimal BulkMt, [Range(1, 10_000_000)] int Bags);
+
+/// <summary>A bagging shift waiting for (or given) a second user's approval.</summary>
+public record BaggingEntryDto(int Id, string FileNo, string Client, string Vessel, DateOnly OccurredOn, BaggingShift Shift,
+    int BagSizeId, string BagSize, int Kg, decimal BulkMt, int Bags, decimal LossMt, ApprovalStatus Status,
+    int RequestedById, string RequestedBy, DateTimeOffset RequestedAt, string? DecidedBy, DateTimeOffset? DecidedAt, string? RejectReason);
+
+public record DecisionRequest([MaxLength(300)] string? Reason);
 
 public record MovementDto(long Id, string FileNo, DateOnly OccurredOn, MovementKind Kind, string Reference, string? BagSize, BaggingShift? Shift,
     decimal ReceivedMt, decimal BulkToBagMt, int BagsMade, decimal LossMt, int TornBags, int RebaggedBags, decimal BulkOutMt, int BagsOut, string RecordedBy);
@@ -105,10 +115,19 @@ public record FileBillingDto(
     decimal AdvanceBasisMt, decimal AdvanceAmount, bool CanRaiseAdvance,
     decimal BalancePart, decimal TrueUpAmount, decimal FinalAmount, bool FinalIsCreditNote, bool CanRaiseFinal, string? FinalBlockedReason,
     decimal ActualValue,
-    decimal StorageAccrued, decimal StorageInvoiced, decimal StorageOutstanding, int ChargeableDays, bool CanRaiseStorage);
+    decimal StorageAccrued, decimal StorageInvoiced, decimal StorageOutstanding, int ChargeableDays, bool CanRaiseStorage,
+    string? Destination, List<InvoiceRequestDto> PendingRequests);
 
-public record ReimbursableDto(int Id, string FileNo, string Client, string Vessel, string Description, decimal Amount, DateOnly PaidOn, string? InvoiceNo);
-public record CreateReimbursableRequest([Required] string FileNo, [Required, MaxLength(200)] string Description, [Range(0.01, 10_000_000)] decimal Amount, DateOnly? PaidOn);
+/// <summary>An invoice waiting for (or given) a second user's approval.</summary>
+public record InvoiceRequestDto(int Id, string FileNo, string Client, InvoiceRequestKind Kind, int? ReimbursableId, string Description, decimal Amount,
+    ApprovalStatus Status, int RequestedById, string RequestedBy, DateTimeOffset RequestedAt,
+    string? DecidedBy, DateTimeOffset? DecidedAt, string? RejectReason, string? InvoiceNo);
+
+public record ReimbursableDto(int Id, string FileNo, string Client, string Vessel, int? PortChargeId, string? PortCharge, string Description, decimal Amount,
+    DateOnly PaidOn, string? InvoiceNo, int? PendingRequestId);
+/// <summary>A cost line: the port charge type, plus an optional note (the description alone is accepted for other costs).</summary>
+public record CreateReimbursableRequest([Required] string FileNo, [MaxLength(200)] string? Description, [Range(0.01, 10_000_000)] decimal Amount, DateOnly? PaidOn,
+    int? PortChargeId = null);
 public record ReimbursementBatchRequest([Required, MinLength(1), MaxLength(100)] List<CreateReimbursableRequest> Lines);
 
 public record JournalLineDto(JournalSide Side, string Account, decimal Amount);
@@ -143,7 +162,7 @@ public record DashboardDto(
 public record MilestoneDto(string Label, string State);
 
 public record PortalFileDto(
-    string FileNo, string Product, string Vessel, string Voyage, List<string> BlNos, string Status, List<MilestoneDto> Milestones,
+    string FileNo, string Product, string Vessel, string Voyage, string? Destination, List<string> BlNos, string Status, List<MilestoneDto> Milestones,
     decimal ManifestMt, decimal ReceivedMt, int BagsOnHand, decimal BaggedOnHandMt, List<BagLineDto> Bags, decimal BulkOnHandMt, decimal DispatchedMt,
     decimal StorageAccrued, List<InvoiceDto> Invoices, List<DocumentDto> Documents);
 

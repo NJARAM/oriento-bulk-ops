@@ -151,5 +151,8 @@ public class LookupsController(AppDbContext db) : ApiControllerBase
         await db.Vessels.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Name).Select(x => new OptionDto(x.Id, x.Name)).ToListAsync(ct),
         await db.CostCategories.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Name).Select(x => new OptionDto(x.Id, x.Name)).ToListAsync(ct),
         await db.BagSizes.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Kg).Select(x => new BagSizeOptionDto(x.Id, x.Name, x.Kg)).ToListAsync(ct),
-        await db.DocumentTypes.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Name).Select(x => new OptionDto(x.Id, x.Name)).ToListAsync(ct));
+        await db.DocumentTypes.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Name).Select(x => new OptionDto(x.Id, x.Name)).ToListAsync(ct),
+        await db.PortCharges.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Id).Select(x => new OptionDto(x.Id, x.Name)).ToListAsync(ct),
+        // Destinations already typed on files, offered as suggestions on the file form.
+        await db.Files.AsNoTracking().Where(f => f.Destination != null).Select(f => f.Destination!).Distinct().OrderBy(d => d).ToListAsync(ct));
 }

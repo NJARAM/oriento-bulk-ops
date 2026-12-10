@@ -49,10 +49,10 @@ Demo users (sample data): `admin`, `manager`, `docs`, `stores`, `dispatch`, `sup
 | Administrator | Everything, plus users and roles |
 | Operations manager | Everything except users (incl. tariffs per file and all master data) |
 | Documentation officer | Files, BLs, documents; clients, products, vessels, bag sizes, document types |
-| Stores clerk | Confirm/reject inbound tickets, post bagging |
+| Stores clerk | Accept/reject inbound tickets, enter bagging (for approval) |
 | Dispatch clerk | Confirm/reject outbound tickets |
-| Supervisor | Confirm both directions, approve weight variance, bagging, close bagging, dummy tickets |
-| Finance officer | Raise invoices and credit notes, recharges, vessel costs, cost categories |
+| Supervisor | Confirm both directions, approve weight variance, enter and approve bagging, close bagging, dummy tickets |
+| Finance officer | Request and approve invoices, credit notes and recharges; vessel costs, cost categories, port charges |
 | Client | Only the client portal for the client on their account, and that client's documents |
 
 The permission table lives in `backend/Oriento.Api/Common/Auth.cs` (`Permissions.Map`). The API enforces
@@ -97,18 +97,20 @@ frontend/src
 ## Data model
 
 Master data lives in its own tables (`Clients`, `Products`, `Vessels`, `BagSizes`, `CostCategories`,
-`DocumentTypes`) and everything else points at it by id: files, invoices, vessel costs, documents, stock
+`PortCharges`, `DocumentTypes`) and everything else points at it by id: files, invoices, vessel costs, documents, stock
 movements, tickets and client users. Rows in use cannot be deleted, only deactivated, so history keeps
 pointing at them. Each file has its own `FileTariffs` row; the single `Tariffs` row holds the defaults copied
 into new files plus the company's labour cost rates. A new install starts with Sulphur and Ammonium Nitrate,
-25 kg / 50 kg / 1 tonne bags, six cost categories and seven document types.
+25 kg / 50 kg / 1 tonne bags, six cost categories, eight port charges (port handling, GSLA charges, wharfage,
+amendment charges, vessel trimming cost, transport cost, agency fees, other reimbursement) and seven document types.
 
 ## Business rules worth knowing
 
 - **Stock ledger.** Every stock change is a `StockMovements` row. Balances, reconciliation and storage are
   derived from it, never stored separately.
-- **Tariff register.** Each file needs a tariff before any invoice can be raised: Tariffs → New tariff, pick the
-  file (customer, vessel and product fill in), rates start from the defaults. A tariff turns **inactive**
+- **Files.** Opening a file needs the client, product, vessel, BLs and the **cargo destination**.
+- **Tariff register.** A new file gets its tariff from the defaults straight away, so billing is active as soon as
+  the manifest is saved; change the agreed rates under Tariffs before requesting the advance. A tariff turns **inactive**
   automatically when its file is fully dispatched (bagging closed, nothing left in bulk or bags); it is then
   closed for edits, but its rates still apply to any invoice the file still needs.
 - **Rates are per file.** Handling, advance %, storage, free days, dispatch tolerance and default bag size come
@@ -117,17 +119,26 @@ into new files plus the company's labour cost rates. A new install starts with S
 - **Bag sizes.** Bagging and outbound tickets each name a bag size; stock is kept per size and
   bagged tonnes = bags × that size's weight. A size already used keeps its weight.
 - **Storage** accrues daily on each day's closing balance after the file's free days, and is billed from that accrual
-  (`POST /api/billing/files/{fileNo}/storage`).
+  (`POST /api/billing/files/{fileNo}/storage` requests it).
 - **Final billing** = balance % on actual received + true-up of the advance. If that comes out negative it is
   raised as a credit note.
-- **Confirming tickets is per vessel.** The clerk picks the vessel; every selected ticket must belong to a
-  file on that vessel. Dispatch is checked against bags of that size in stock and the file's weight tolerance
+- **Accepting tickets.** The clerk ticks pending tickets (any vessel, or filter to one) and accepts them into the
+  warehouse; the API confirms them one vessel at a time. Dispatch is checked against bags of that size in stock and the file's weight tolerance
   (outside tolerance needs supervisor approval).
 - **Dummy tickets.** For demos and training, supervisors and managers create dummy inbound or outbound tickets
   at the top of the Weighbridge page. They are tagged *Demo*; pending ones can be deleted in one click.
   Administrators and the operations manager switch the feature on or off there (no server setting needed).
-- **Bagging** is posted per shift (day or night) and bag size; a supervisor closes bagging from the stock table.
-- **Reimbursements** (Billing → Reimbursements) can be recorded several lines at a time; all lines save or none.
+- **Bagging is maker-checker.** A bagging shift (day or night, per bag size) is entered on Stock control and
+  waits under *Bagging awaiting approval*; stock only moves when a supervisor or manager **other than the person
+  who entered it** approves. Bulk held by pending entries cannot be bagged twice, and a file with pending entries
+  cannot be closed. The person who entered an entry may withdraw it; others reject it with a reason.
+- **Invoices are maker-checker.** Advance, final (or credit note), storage and recharge invoices are *requested*;
+  the invoice is numbered and journalised only when a different user with *Approve invoices* (administrator,
+  operations manager, finance officer) approves it under Billing → Invoices awaiting approval. The amount is
+  recalculated on the day of approval.
+- **Reports** holds the stock position per file and the stock ledger.
+- **Reimbursements** (Billing → Reimbursements) can be recorded several lines at a time; each line picks a port
+  charge from master data plus an optional note; all lines save or none.
 - **Closing bagging** with bulk still on hand returns `409 bulk_remaining`; the UI asks, then retries with `force=true`.
   Nothing changes on a refused close.
 - **File edits.** The client is locked once a file has invoices; BL quantities are locked once bagging is closed

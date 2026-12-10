@@ -197,3 +197,17 @@ public class DocumentTypesController(AppDbContext db) : MasterDataController<Doc
     protected override string NameOf(SaveNamedItemRequest r) => r.Name;
     protected override void Apply(DocumentType e, SaveNamedItemRequest r) => e.IsActive = r.IsActive;
 }
+
+[Route("api/master/port-charges")]
+public class PortChargesController(AppDbContext db) : MasterDataController<PortCharge, NamedItemDto, SaveNamedItemRequest>(db)
+{
+    protected override DbSet<PortCharge> Set => Db.PortCharges;
+    protected override string Label => "Port charge";
+    protected override string WritePermission => Permissions.ManageCosts;
+    protected override IQueryable<PortCharge> Ordered(IQueryable<PortCharge> q) => q.OrderBy(x => x.Id);
+    protected override async Task<HashSet<int>> UsedIdsAsync(CancellationToken ct) =>
+        (await Db.Reimbursables.Where(r => r.PortChargeId != null).Select(r => r.PortChargeId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
+    protected override NamedItemDto ToDto(PortCharge e, bool inUse) => new(e.Id, e.Name, e.IsActive, inUse);
+    protected override string NameOf(SaveNamedItemRequest r) => r.Name;
+    protected override void Apply(PortCharge e, SaveNamedItemRequest r) => e.IsActive = r.IsActive;
+}
