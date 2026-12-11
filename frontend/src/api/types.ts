@@ -115,6 +115,12 @@ export interface PortalFile {
   invoices: Invoice[]; documents: CargoDocument[]
 }
 export interface Portal { clientId: number; client: string; files: PortalFile[] }
+export interface InvoiceDocument {
+  invoice: Invoice
+  clientName: string; clientCode: string | null; contactPerson: string | null; phone: string | null; email: string | null; address: string | null; taxNumber: string | null
+  fileNo: string; vessel: string; voyage: string; eta: string; product: string; destination: string | null; blNos: string[]
+  requestedBy: string | null; approvedBy: string | null; approvedAt: string | null
+}
 
 // ---------- tariffs ----------
 export interface TariffDefaults {

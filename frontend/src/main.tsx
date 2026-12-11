@@ -9,6 +9,7 @@ import AccountPage from './pages/AccountPage'
 import BillingPage from './pages/BillingPage'
 import DashboardPage from './pages/DashboardPage'
 import DocumentationPage from './pages/DocumentationPage'
+import InvoicePage from './pages/InvoicePage'
 import LoginPage from './pages/LoginPage'
 import MasterDataPage from './pages/MasterDataPage'
 import NotFoundPage from './pages/NotFoundPage'
@@ -40,6 +41,7 @@ const router = createBrowserRouter([
       { path: 'reports', element: guard('Staff', <StockPositionReport />) },
       { path: 'reports/stock-ledger', element: guard('Staff', <StockLedgerReport />) },
       { path: 'portal', element: guard('ViewPortal', <PortalPage />) },
+      { path: 'invoices/:invoiceNo', element: guard('ViewPortal', <InvoicePage />) },
       { path: 'tariffs', element: guard('Staff', <TariffsPage />) },
       { path: 'master-data', element: guard('Staff', <MasterDataPage />) },
       { path: 'users', element: guard('ManageUsers', <UsersPage />) },

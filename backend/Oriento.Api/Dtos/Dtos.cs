@@ -168,6 +168,13 @@ public record PortalFileDto(
 
 public record PortalDto(int ClientId, string Client, List<PortalFileDto> Files);
 
+/// <summary>Everything printed on an invoice or credit note: the client's details, the file it bills and who approved it.</summary>
+public record InvoiceDocumentDto(
+    InvoiceDto Invoice,
+    string ClientName, string? ClientCode, string? ContactPerson, string? Phone, string? Email, string? Address, string? TaxNumber,
+    string FileNo, string Vessel, string Voyage, DateOnly Eta, string Product, string? Destination, List<string> BlNos,
+    string? RequestedBy, string? ApprovedBy, DateTimeOffset? ApprovedAt);
+
 // ---------- tariffs ----------
 /// <summary>Defaults copied into each new file, plus the company's own direct-cost rates.</summary>
 public record TariffDefaultsDto(

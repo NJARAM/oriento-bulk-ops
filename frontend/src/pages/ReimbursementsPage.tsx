@@ -3,7 +3,7 @@ import { api } from '../api/client'
 import type { CargoFile, Option } from '../api/types'
 import { useAuth } from '../components/AuthContext'
 import { useApp } from '../components/AppContext'
-import { Loader, PageHeader, Pill } from '../components/ui'
+import { InvoiceLinks, Loader, PageHeader, Pill } from '../components/ui'
 import { useAction, useApi } from '../hooks/useApi'
 import { day, f2, usd } from '../lib/format'
 
@@ -53,7 +53,7 @@ export default function ReimbursementsPage() {
                     <tr key={r.id}>
                       <td className="nw">{day(r.paidOn)}</td><td className="nw">{r.fileNo}</td><td>{r.client}</td><td>{r.vessel}</td><td>{r.portCharge ?? <span className="calc">—</span>}</td><td>{r.description}</td><td className="n">{f2(r.amount)}</td>
                       <td>{r.invoiceNo
-                        ? <Pill tone="ok">Recharged · {r.invoiceNo}</Pill>
+                        ? <><Pill tone="ok">Recharged · {r.invoiceNo}</Pill> <InvoiceLinks no={r.invoiceNo} /></>
                         : r.pendingRequestId
                           ? <Pill tone="warn">Recharge awaiting approval</Pill>
                           : <button className="gh" disabled={!mb || busy} onClick={() => run(() => api.billing.recharge(r.id), `Recharge of ${usd(r.amount)} to ${r.client} sent for approval`)}>Request recharge</button>}

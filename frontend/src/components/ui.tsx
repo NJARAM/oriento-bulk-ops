@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import type { ReactNode } from 'react'
 
 export function Pill({ tone, children }: { tone?: 'ok' | 'warn' | 'info'; children: ReactNode }) {
@@ -34,5 +35,15 @@ export function Bar({ parts }: { parts: { pct: number; color: string }[] }) {
     <div className="bar">
       {parts.map((p, i) => <i key={i} style={{ width: `${Math.max(0, Math.min(100, p.pct)).toFixed(1)}%`, background: p.color }} />)}
     </div>
+  )
+}
+
+/** Preview and download links for one invoice (download opens the print dialog in a new tab: "Save as PDF"). */
+export function InvoiceLinks({ no }: { no: string }) {
+  const href = `/invoices/${encodeURIComponent(no)}`
+  return (
+    <span className="nw inv-links">
+      <Link to={href}>Preview</Link> · <a href={`${href}?download=1`} target="_blank" rel="noopener">Download</a>
+    </span>
   )
 }

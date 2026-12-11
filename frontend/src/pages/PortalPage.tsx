@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api } from '../api/client'
 import type { PortalFile } from '../api/types'
 import { useAuth } from '../components/AuthContext'
-import { Loader } from '../components/ui'
+import { InvoiceLinks, Loader } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { day, f0, f2, kindLabel } from '../lib/format'
 
@@ -147,7 +147,7 @@ function FileView({ f }: { f: PortalFile }) {
                 <ul className="portal-invoices">
                   {f.invoices.map(i => (
                     <li key={i.invoiceNo}>
-                      <div><b>{i.invoiceNo}</b><span className="calc">{kindLabel[i.kind]} · {day(i.issuedOn)}</span></div>
+                      <div><b>{i.invoiceNo}</b><span className="calc">{kindLabel[i.kind]} · {day(i.issuedOn)}</span><InvoiceLinks no={i.invoiceNo} /></div>
                       <b className={`mono ${i.signedAmount < 0 ? 'neg' : ''}`}>USD {f2(i.signedAmount)}</b>
                     </li>
                   ))}

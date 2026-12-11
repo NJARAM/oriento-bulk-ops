@@ -3,7 +3,7 @@ import { api } from '../api/client'
 import type { FileBilling, InvoiceRequestKind } from '../api/types'
 import { useAuth } from '../components/AuthContext'
 import { InvoiceApprovals } from '../components/InvoiceApprovals'
-import { Loader, PageHeader, Pill } from '../components/ui'
+import { InvoiceLinks, Loader, PageHeader, Pill } from '../components/ui'
 import { useAction, useApi } from '../hooks/useApi'
 import { day, f0, f2, kindLabel, usd } from '../lib/format'
 
@@ -22,15 +22,15 @@ export default function BillingPage() {
       <div className="card scroll" style={{ marginTop: 16 }}>
         <h3>Invoice register</h3>
         <table className="stack">
-          <thead><tr><th>Invoice</th><th>Date</th><th>File no.</th><th>Client</th><th>Type</th><th>Description</th><th className="n">Amount (USD)</th></tr></thead>
+          <thead><tr><th>Invoice</th><th>Date</th><th>File no.</th><th>Client</th><th>Type</th><th>Description</th><th className="n">Amount (USD)</th><th /></tr></thead>
           <tbody>
             {(invoices.data ?? []).map(i => (
               <tr key={i.invoiceNo}>
-                <td><b>{i.invoiceNo}</b></td><td className="nw">{day(i.issuedOn)}</td><td>{i.fileNo}</td><td>{i.client}</td>
-                <td>{kindLabel[i.kind]}</td><td>{i.description}</td><td className="n">{f2(i.signedAmount)}</td>
+                <td><b><Link to={`/invoices/${encodeURIComponent(i.invoiceNo)}`}>{i.invoiceNo}</Link></b></td><td className="nw">{day(i.issuedOn)}</td><td>{i.fileNo}</td><td>{i.client}</td>
+                <td>{kindLabel[i.kind]}</td><td>{i.description}</td><td className="n">{f2(i.signedAmount)}</td><td><InvoiceLinks no={i.invoiceNo} /></td>
               </tr>
             ))}
-            {invoices.data?.length === 0 && <tr><td colSpan={7}>No invoices yet.</td></tr>}
+            {invoices.data?.length === 0 && <tr><td colSpan={8}>No invoices yet.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -71,7 +71,7 @@ function FileCard({ f }: { f: FileBilling }) {
           <div className="amt">{usd(f.advanceAmount)}</div>
           <div className="calc">{f0(f.advanceBasisMt)} MT × {f.advance ? 'billed' : `${f.advancePct}%`} × {usd(f.handlingRate)}</div>
           <p>{f.advance
-            ? <Pill tone="ok">{f.advance.invoiceNo} · {day(f.advance.issuedOn)}</Pill>
+            ? <><Pill tone="ok">{f.advance.invoiceNo} · {day(f.advance.issuedOn)}</Pill> <InvoiceLinks no={f.advance.invoiceNo} /></>
             : pendingOf('Advance') ? waiting('Advance')
             : <button className="co" disabled={!mb || !f.canRaiseAdvance || busy} onClick={() => request('Advance', () => api.billing.advance(f.fileNo))}>Request advance invoice</button>}
           </p>
@@ -96,7 +96,7 @@ function FileCard({ f }: { f: FileBilling }) {
             </>
           )}
           <p>{f.final
-            ? <Pill tone="ok">{f.final.invoiceNo} · {kindLabel[f.final.kind]} · {day(f.final.issuedOn)}</Pill>
+            ? <><Pill tone="ok">{f.final.invoiceNo} · {kindLabel[f.final.kind]} · {day(f.final.issuedOn)}</Pill> <InvoiceLinks no={f.final.invoiceNo} /></>
             : pendingOf('Final') ? waiting('Final')
             : <>
                 <button className="co" disabled={!mb || !f.canRaiseFinal || busy} onClick={() => request('Final', () => api.billing.final(f.fileNo))}>

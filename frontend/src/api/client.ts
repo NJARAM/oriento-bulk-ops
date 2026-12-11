@@ -157,6 +157,7 @@ export const api = {
   portal: {
     clients: () => get<T.Option[]>('/portal/clients'),
     get: (clientId: number) => get<T.Portal>(`/portal${q({ clientId: String(clientId) })}`),
+    invoice: (no: string) => get<T.InvoiceDocument>(`/portal/invoices/${enc(no)}`),
   },
 
   tariffs: {
