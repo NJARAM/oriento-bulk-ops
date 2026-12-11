@@ -152,8 +152,10 @@ public record CreateVesselCostRequest([Range(1, int.MaxValue)] int VesselId, [Ra
 // ---------- dashboard & portal ----------
 public record AlertDto(string Level, string Message);
 
+/// <summary>One file's line on the dashboard; the per-file figures let the dashboard cards add up just the files a filter shows.</summary>
 public record FileProgressDto(string FileNo, string Vessel, string Client, string Product, decimal ManifestMt, decimal ReceivedMt,
-    decimal DispatchedMt, decimal BaggedOnHandMt, decimal BulkOnHandMt);
+    decimal DispatchedMt, decimal BaggedOnHandMt, decimal BulkOnHandMt,
+    decimal DischargedMt, int BagsOnHand, decimal BillingReady, bool FullyReceived);
 
 public record DashboardDto(
     DateOnly Today, decimal DischargedMt, decimal ManifestMt, decimal BulkOnHandMt, int BagsOnHand, decimal BaggedOnHandMt,

@@ -1,32 +1,51 @@
+import { useState } from 'react'
 import { api } from '../api/client'
+import type { FileProgress } from '../api/types'
 import { Bar, Kpi, Loader, PageHeader, Pill } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { f0, f2, usdShort } from '../lib/format'
 
+type Show = 'all' | 'full' | 'open'
+const SHOW: [Show, string][] = [['all', 'All files'], ['open', 'Still receiving'], ['full', 'Fully received']]
+const sum = (rows: FileProgress[], k: 'dischargedMt' | 'manifestMt' | 'bulkOnHandMt' | 'bagsOnHand' | 'baggedOnHandMt' | 'billingReady') => rows.reduce((a, r) => a + r[k], 0)
+
 export default function DashboardPage() {
   const { data, error } = useApi(api.dashboard)
+  const [show, setShow] = useState<Show>('all')
 
   return (
     <>
       <PageHeader title="Discharge and stock, live" sub="Every figure comes from weighbridge tickets and warehouse transactions." />
       <Loader data={data} error={error}>
-        {d => (
+        {d => {
+          const rows = d.progress.filter(p => show === 'all' || (show === 'full') === p.fullyReceived)
+          const count = (s: Show) => d.progress.filter(p => s === 'all' || (s === 'full') === p.fullyReceived).length
+          const scope = show === 'all' ? '' : show === 'full' ? ' · fully received files' : ' · files still receiving'
+          return (
           <>
             <div className="grid g4">
-              <Kpi value={f0(d.dischargedMt)} label={`MT discharged of ${f0(d.manifestMt)} MT manifested`} />
-              <Kpi value={f0(d.bulkOnHandMt)} label="MT bulk stock on hand" />
-              <Kpi value={f0(d.bagsOnHand)} label={`bags in stock · ${f0(d.baggedOnHandMt)} MT`} />
-              <Kpi value={usdShort(d.billingReady)} label="billing ready to raise" hot />
+              <Kpi value={f0(sum(rows, 'dischargedMt'))} label={`MT discharged of ${f0(sum(rows, 'manifestMt'))} MT manifested${scope}`} />
+              <Kpi value={f0(sum(rows, 'bulkOnHandMt'))} label={`MT bulk stock on hand${scope}`} />
+              <Kpi value={f0(sum(rows, 'bagsOnHand'))} label={`bags in stock · ${f0(sum(rows, 'baggedOnHandMt'))} MT${scope}`} />
+              <Kpi value={usdShort(sum(rows, 'billingReady'))} label={`billing ready to raise${scope}`} hot />
             </div>
 
             <div className="card mt">
-              <h3>Progress by file</h3>
-              {d.progress.map(p => {
+              <div className="row between" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <h3 style={{ margin: 0 }}>Progress by file</h3>
+                <div className="filter-seg none" role="group" aria-label="Filter files">
+                  {SHOW.map(([k, label]) => (
+                    <button key={k} className={show === k ? 'on' : ''} aria-pressed={show === k} onClick={() => setShow(k)}>{label} ({count(k)})</button>
+                  ))}
+                </div>
+              </div>
+              {rows.length === 0 && <p className="sub" style={{ marginTop: 14 }}>{show === 'full' ? 'No vessel has been fully received yet.' : 'Every file has been fully received.'}</p>}
+              {rows.map(p => {
                 const m = p.manifestMt || 1
                 return (
                   <div key={p.fileNo} style={{ margin: '14px 0' }}>
                     <div className="row between" style={{ alignItems: 'baseline' }}>
-                      <div><b>{p.fileNo}</b> · {p.vessel} · {p.client} · {p.product}</div>
+                      <div><b>{p.fileNo}</b> · {p.vessel} · {p.client} · {p.product}{p.fullyReceived && <> <Pill tone="ok">Fully received</Pill></>}</div>
                       <div className="none mono">{f0(p.receivedMt)} / {f0(p.manifestMt)} MT</div>
                     </div>
                     <Bar parts={[
@@ -75,7 +94,8 @@ export default function DashboardPage() {
               </div>
             </div>
           </>
-        )}
+          )
+        }}
       </Loader>
     </>
   )

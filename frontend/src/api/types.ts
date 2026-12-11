@@ -103,7 +103,10 @@ export interface PnlOverview { totalRevenue: number; totalCost: number; grossPro
 
 // ---------- dashboard & portal ----------
 export interface Alert { level: 'warn' | 'info'; message: string }
-export interface FileProgress { fileNo: string; vessel: string; client: string; product: string; manifestMt: number; receivedMt: number; dispatchedMt: number; baggedOnHandMt: number; bulkOnHandMt: number }
+export interface FileProgress {
+  fileNo: string; vessel: string; client: string; product: string; manifestMt: number; receivedMt: number; dispatchedMt: number; baggedOnHandMt: number; bulkOnHandMt: number
+  dischargedMt: number; bagsOnHand: number; billingReady: number; fullyReceived: boolean
+}
 export interface Dashboard {
   today: string; dischargedMt: number; manifestMt: number; bulkOnHandMt: number; bagsOnHand: number; baggedOnHandMt: number
   billingReady: number; progress: FileProgress[]; alerts: Alert[]; latestTickets: Ticket[]

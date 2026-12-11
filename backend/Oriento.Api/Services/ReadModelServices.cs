@@ -23,11 +23,12 @@ public class DashboardService(AppDbContext db, IClock clock, StockService stock,
         var pendInvoices = await db.InvoiceRequests.CountAsync(x => x.Status == ApprovalStatus.Pending, ct);
         if (pendInvoices > 0) alerts.Add(new("warn", $"Billing: {pendInvoices} invoice request{(pendInvoices == 1 ? "" : "s")} awaiting approval"));
 
-        decimal ready = 0;
+        var readyByFile = new Dictionary<string, decimal>();
         foreach (var f in files)
         {
             var b = bills[f.FileNo];
             var p = pos[f.FileNo];
+            decimal ready = 0;
             if (b.CanRaiseAdvance) { ready += b.AdvanceAmount; alerts.Add(new("warn", $"{f.FileNo}: advance invoice ({b.Tariff.AdvancePct}%) not yet raised")); }
             if (b.CanRaiseFinal)
             {
@@ -40,6 +41,7 @@ public class DashboardService(AppDbContext db, IClock clock, StockService stock,
             if (!p.Reconciles) alerts.Add(new("warn", $"{f.FileNo}: stock does not reconcile by {p.ReconDiffMt:N2} MT"));
             if (f.ManifestMt > 0 && f.DischargeDone && Math.Abs(p.ReceivedMt - f.ManifestMt) / f.ManifestMt > b.Tariff.TolerancePct / 100)
                 alerts.Add(new("info", $"{f.FileNo}: received {p.ReceivedMt:N0} MT vs manifest {f.ManifestMt:N0} MT ({(p.ReceivedMt - f.ManifestMt) / f.ManifestMt * 100:N2}%)"));
+            readyByFile[f.FileNo] = Money.R2(ready);
         }
 
         var latest = await db.Tickets.AsNoTracking().Include(t => t.BagSize).OrderByDescending(x => x.WeighedAt).Take(5).ToListAsync(ct);
@@ -49,11 +51,14 @@ public class DashboardService(AppDbContext db, IClock clock, StockService stock,
             clock.Today,
             files.Sum(f => f.DischargedMt), files.Sum(f => f.ManifestMt),
             pos.Values.Sum(p => p.BulkOnHandMt), pos.Values.Sum(p => p.BagsOnHand), pos.Values.Sum(p => p.BaggedOnHandMt),
-            Money.R2(ready),
+            readyByFile.Values.Sum(),
             files.Select(f =>
             {
                 var p = pos[f.FileNo];
-                return new FileProgressDto(f.FileNo, f.Vessel!.Name, f.Client!.Name, f.Product!.Name, f.ManifestMt, p.ReceivedMt, p.DispatchedMt, p.BaggedOnHandMt, p.BulkOnHandMt);
+                // Fully received: discharge marked complete, or everything manifested has come over the weighbridge.
+                var full = f.DischargeDone || (f.ManifestMt > 0 && p.ReceivedMt >= f.ManifestMt);
+                return new FileProgressDto(f.FileNo, f.Vessel!.Name, f.Client!.Name, f.Product!.Name, f.ManifestMt, p.ReceivedMt, p.DispatchedMt, p.BaggedOnHandMt, p.BulkOnHandMt,
+                    f.DischargedMt, p.BagsOnHand, readyByFile[f.FileNo], full);
             }).ToList(),
             alerts,
             latest.Select(x => x.ToDto(byNo.GetValueOrDefault(x.FileNo))).ToList());

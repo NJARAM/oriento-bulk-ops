@@ -275,3 +275,9 @@ a.portal-doc:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px
   .inv-lines th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 .inv-links { font-size: 13px; font-weight: 600; }
+
+/* segmented filter (dashboard) */
+.filter-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.filter-seg button { background: transparent; border: 0; border-radius: 0; padding: 7px 12px; font-size: 13px; color: var(--mut); font-weight: 600; }
+.filter-seg button + button { border-left: 1px solid var(--line); }
+.filter-seg button.on { background: var(--black); color: #fff; }
