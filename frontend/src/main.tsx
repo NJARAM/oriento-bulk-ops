@@ -15,7 +15,7 @@ import MasterDataPage from './pages/MasterDataPage'
 import NotFoundPage from './pages/NotFoundPage'
 import PortalPage from './pages/PortalPage'
 import ReimbursementsPage from './pages/ReimbursementsPage'
-import { StockLedgerReport, StockPositionReport } from './pages/ReportsPage'
+import { StockLedgerReport, StockPositionReport, WeightVarianceReport } from './pages/ReportsPage'
 import StockPage from './pages/StockPage'
 import TariffsPage from './pages/TariffsPage'
 import UsersPage from './pages/UsersPage'
@@ -40,6 +40,7 @@ const router = createBrowserRouter([
       { path: 'vessel-pl', element: guard('Staff', <VesselPnlPage />) },
       { path: 'reports', element: guard('Staff', <StockPositionReport />) },
       { path: 'reports/stock-ledger', element: guard('Staff', <StockLedgerReport />) },
+      { path: 'reports/weight-variance', element: guard('Staff', <WeightVarianceReport />) },
       { path: 'portal', element: guard('ViewPortal', <PortalPage />) },
       { path: 'invoices/:invoiceNo', element: guard('ViewPortal', <InvoicePage />) },
       { path: 'tariffs', element: guard('Staff', <TariffsPage />) },

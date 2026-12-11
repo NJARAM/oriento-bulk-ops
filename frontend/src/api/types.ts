@@ -42,7 +42,7 @@ export interface Ticket {
   ticketNo: string; apiRef: string; direction: TicketDirection; truck: string; driver: string
   fileNo: string; client: string; vesselId: number; vessel: string; blNos: string[]
   bags: number | null; bagSizeId: number | null; bagSize: string | null
-  grossT: number; tareT: number; netMt: number; expectedMt: number | null; variancePct: number | null; tolerancePct: number; needsVarianceApproval: boolean
+  grossT: number; tareT: number; netMt: number; expectedMt: number | null; variancePct: number | null; tolerancePct: number; outsideTolerance: boolean
   weighedAt: string; status: TicketStatus; confirmedBy: string | null; confirmedAt: string | null
   rejectReason: string | null; varianceApproved: boolean; varianceApprovedBy: string | null; isDemo: boolean
 }
@@ -140,7 +140,7 @@ export interface TariffableFile { fileNo: string; client: string; vessel: string
 // ---------- users ----------
 export type UserRole = 'Admin' | 'OperationsManager' | 'DocumentationOfficer' | 'StoresClerk' | 'DispatchClerk' | 'Supervisor' | 'FinanceOfficer' | 'Client'
 export type Permission =
-  | 'Staff' | 'ManageFiles' | 'ConfirmInbound' | 'ConfirmOutbound' | 'SimulateTickets' | 'ApproveVariance'
+  | 'Staff' | 'ManageFiles' | 'ConfirmInbound' | 'ConfirmOutbound' | 'SimulateTickets'
   | 'PostBagging' | 'CloseBagging' | 'ApproveBagging' | 'ApproveInvoices' | 'ManageBilling' | 'ManageCosts' | 'ManageTariffs' | 'ManageUsers'
   | 'ManageMasterData' | 'ManageSettings' | 'ViewPortal'
 export interface Me { id: number; username: string; displayName: string; role: UserRole; clientId: number | null; clientName: string | null; mustChangePassword: boolean; permissions: Permission[] }

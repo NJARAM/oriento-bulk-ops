@@ -39,7 +39,7 @@ public static class Mapping
             isOut ? WeighbridgeService.ExpectedMt(t) : null,
             isOut ? WeighbridgeService.VariancePct(t) : null,
             tol,
-            t.Status == TicketStatus.Pending && WeighbridgeService.NeedsVarianceApproval(t, tol),
+            WeighbridgeService.OutsideTolerance(t, tol),
             t.WeighedAt, t.Status, t.ConfirmedBy, t.ConfirmedAt, t.RejectReason, t.VarianceApproved, t.VarianceApprovedBy, t.IsDemo);
     }
 

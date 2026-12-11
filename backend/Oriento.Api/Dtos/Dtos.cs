@@ -67,7 +67,7 @@ public record TicketDto(
     string TicketNo, string ApiRef, TicketDirection Direction, string Truck, string Driver,
     string FileNo, string Client, int VesselId, string Vessel, List<string> BlNos,
     int? Bags, int? BagSizeId, string? BagSize,
-    decimal GrossT, decimal TareT, decimal NetMt, decimal? ExpectedMt, decimal? VariancePct, decimal TolerancePct, bool NeedsVarianceApproval,
+    decimal GrossT, decimal TareT, decimal NetMt, decimal? ExpectedMt, decimal? VariancePct, decimal TolerancePct, bool OutsideTolerance,
     DateTimeOffset WeighedAt, TicketStatus Status, string? ConfirmedBy, DateTimeOffset? ConfirmedAt,
     string? RejectReason, bool VarianceApproved, string? VarianceApprovedBy, bool IsDemo);
 

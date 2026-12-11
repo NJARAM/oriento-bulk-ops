@@ -31,6 +31,7 @@ export const NAV: [path: string, key: string, label: string, perm: Permission, s
   ['/vessel-pl', 'vessel-pl', 'Vessel P&L', 'Staff'],
   ['/reports', 'reports', 'Reports', 'Staff'],
   ['/reports/stock-ledger', 'stock-ledger', 'Stock ledger', 'Staff', true],
+  ['/reports/weight-variance', 'weight-variance', 'Weight variance', 'Staff', true],
   ['/portal', 'portal', 'Client portal', 'ViewPortal'],
   ['/tariffs', 'tariffs', 'Tariffs', 'Staff'],
   ['/master-data', 'master', 'Master data', 'Staff'],

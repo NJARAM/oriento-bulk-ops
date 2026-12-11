@@ -99,10 +99,26 @@ public class WeighbridgeController(AppDbContext db, WeighbridgeService weighbrid
         return await ToDtoAsync(await weighbridge.RejectAsync(ticketNo, request.Reason, CurrentUser, ct), ct);
     }
 
-    [HttpPost("tickets/{ticketNo}/approve-variance")]
-    [Authorize(Policy = Permissions.ApproveVariance)]
-    public async Task<TicketDto> ApproveVariance(string ticketNo, CancellationToken ct) =>
-        await ToDtoAsync(await weighbridge.ApproveVarianceAsync(ticketNo, CurrentUser, ct), ct);
+    /// <summary>
+    /// Weight variance report: outbound tickets (pending and confirmed, not rejected) weighed between <c>from</c> and
+    /// <c>to</c> (terminal dates, inclusive; default the last 30 days), with expected vs net weight against each file's tolerance.
+    /// </summary>
+    [HttpGet("variance")]
+    public async Task<List<TicketDto>> Variance([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct)
+    {
+        var end = to ?? clock.Today;
+        var start = from ?? end.AddDays(-29);
+        if (start > end) throw new DomainException("The start date is after the end date.");
+        var offset = clock.Now.Offset;
+        var lo = new DateTimeOffset(start.ToDateTime(TimeOnly.MinValue), offset);
+        var hi = new DateTimeOffset(end.AddDays(1).ToDateTime(TimeOnly.MinValue), offset);
+        var tickets = await db.Tickets.AsNoTracking().Include(t => t.BagSize)
+            .Where(t => t.Direction == TicketDirection.Out && t.Status != TicketStatus.Rejected && t.WeighedAt >= lo && t.WeighedAt < hi)
+            .OrderByDescending(t => t.WeighedAt).ToListAsync(ct);
+        var fileNos = tickets.Select(x => x.FileNo).Distinct().ToList();
+        var files = await db.Files.AsNoTracking().WithDetails().Where(f => fileNos.Contains(f.FileNo)).ToDictionaryAsync(f => f.FileNo, ct);
+        return tickets.Select(x => x.ToDto(files.GetValueOrDefault(x.FileNo))).ToList();
+    }
 
     private async Task EnsureMayActOnAsync(IReadOnlyCollection<string> ticketNos, string verb, CancellationToken ct)
     {

@@ -51,7 +51,7 @@ Demo users (sample data): `admin`, `manager`, `docs`, `stores`, `dispatch`, `sup
 | Documentation officer | Files, BLs, documents; clients, products, vessels, bag sizes, document types |
 | Stores clerk | Accept/reject inbound tickets, enter bagging (for approval) |
 | Dispatch clerk | Confirm/reject outbound tickets |
-| Supervisor | Confirm both directions, approve weight variance, enter and approve bagging, close bagging, dummy tickets |
+| Supervisor | Confirm both directions, enter and approve bagging, close bagging, dummy tickets |
 | Finance officer | Request and approve invoices, credit notes and recharges; vessel costs, cost categories, port charges |
 | Client | Only the client portal for the client on their account, and that client's documents |
 
@@ -123,8 +123,8 @@ amendment charges, vessel trimming cost, transport cost, agency fees, other reim
 - **Final billing** = balance % on actual received + true-up of the advance. If that comes out negative it is
   raised as a credit note.
 - **Accepting tickets.** The clerk ticks pending tickets (any vessel, or filter to one) and accepts them into the
-  warehouse; the API confirms them one vessel at a time. Dispatch is checked against bags of that size in stock and the file's weight tolerance
-  (outside tolerance needs supervisor approval).
+  warehouse; the API confirms them one vessel at a time. Dispatch is checked against bags of that size in stock; a net weight outside the
+  file's tolerance is flagged and listed in the weight variance report, but does not block confirmation.
 - **Dummy tickets.** For demos and training, supervisors and managers create dummy inbound or outbound tickets
   at the top of the Weighbridge page. They are tagged *Demo*; pending ones can be deleted in one click.
   Administrators and the operations manager switch the feature on or off there (no server setting needed).
@@ -136,7 +136,10 @@ amendment charges, vessel trimming cost, transport cost, agency fees, other reim
   the invoice is numbered and journalised only when a different user with *Approve invoices* (administrator,
   operations manager, finance officer) approves it under Billing → Invoices awaiting approval. The amount is
   recalculated on the day of approval.
-- **Reports** holds the stock position per file and the stock ledger.
+- **Reports** holds the stock position per file, the stock ledger and the weight variance report.
+- **Weight variance.** Outbound tickets whose net weight is outside the file's tolerance are flagged
+  *Outside tolerance* but can be confirmed like any other; Reports → Weight variance lists every outbound truck's
+  expected vs net weight for a date range (`GET /api/weighbridge/variance?from=&to=`).
 - **Reimbursements** (Billing → Reimbursements) can be recorded several lines at a time; each line picks a port
   charge from master data plus an optional note; all lines save or none.
 - **Closing bagging** with bulk still on hand returns `409 bulk_remaining`; the UI asks, then retries with `force=true`.

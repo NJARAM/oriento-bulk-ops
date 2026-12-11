@@ -4,12 +4,12 @@ import { api } from '../api/client'
 import type { BagLine, StockRow } from '../api/types'
 import { Loader, PageHeader, Pill } from '../components/ui'
 import { useApi } from '../hooks/useApi'
-import { day, f0, f2 } from '../lib/format'
+import { day, f0, f2, signed, stamp } from '../lib/format'
 
 const bagsText = (lines: BagLine[]) => lines.length === 0 ? '—' : lines.map(l => `${f0(l.onHand)} × ${l.bagSize}`).join(', ')
 
 /** Tabs shared by the report pages. */
-const REPORTS: [path: string, label: string][] = [['/reports', 'Stock position'], ['/reports/stock-ledger', 'Stock ledger']]
+const REPORTS: [path: string, label: string][] = [['/reports', 'Stock position'], ['/reports/stock-ledger', 'Stock ledger'], ['/reports/weight-variance', 'Weight variance']]
 
 function ReportTabs() {
   const { pathname } = useLocation()
@@ -100,6 +100,70 @@ export function StockLedgerReport() {
             </tbody>
           </table>
         </div>
+      </div>
+    </>
+  )
+}
+
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** Outbound tickets: expected weight (bags × bag size) against the weighbridge net weight, flagged when outside the file's tolerance. */
+export function WeightVarianceReport() {
+  const [to, setTo] = useState(() => isoDay(new Date()))
+  const [from, setFrom] = useState(() => { const d = new Date(); d.setDate(d.getDate() - 29); return isoDay(d) })
+  const [outsideOnly, setOutsideOnly] = useState(false)
+  const data = useApi(() => api.weighbridge.variance(from, to), [from, to])
+  const all = data.data ?? []
+  const rows = outsideOnly ? all.filter(t => t.outsideTolerance) : all
+  const expected = rows.reduce((a, t) => a + (t.expectedMt ?? 0), 0)
+  const net = rows.reduce((a, t) => a + t.netMt, 0)
+  const outside = all.filter(t => t.outsideTolerance).length
+
+  return (
+    <>
+      <PageHeader title="Reports" sub="Weight variance: each outbound truck's net weight against the expected weight of the bags on it (bags × bag size), compared with the file's tolerance." />
+      <ReportTabs />
+      <div className="card">
+        <div className="row" style={{ alignItems: 'end' }}>
+          <div style={{ flex: '0 1 180px' }}><label htmlFor="vf">From</label><input id="vf" type="date" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)} /></div>
+          <div style={{ flex: '0 1 180px' }}><label htmlFor="vt">To</label><input id="vt" type="date" value={to} min={from} onChange={e => e.target.value && setTo(e.target.value)} /></div>
+          <label className="none" style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '0 0 12px', color: 'var(--ink)' }}>
+            <input type="checkbox" checked={outsideOnly} onChange={e => setOutsideOnly(e.target.checked)} /> Outside tolerance only
+          </label>
+        </div>
+        <p className="calc" style={{ margin: '10px 0 0' }}>
+          <b>{rows.length}</b> truck{rows.length === 1 ? '' : 's'} · <b>{outside}</b> outside tolerance · expected <span className="mono">{f2(expected)} MT</span> ·
+          net <span className="mono">{f2(net)} MT</span> · difference <span className="mono">{signed(net - expected)} MT{expected ? ` (${signed((net - expected) / expected * 100)}%)` : ''}</span>
+        </p>
+        <div className="scroll" style={{ marginTop: 10 }}>
+          <Loader data={data.data} error={data.error}>
+            {() => (
+              <table className="stack">
+                <thead><tr>
+                  <th>Ticket</th><th>Weighed</th><th>File no.</th><th>Vessel</th><th>Bag size</th><th className="n">Bags</th>
+                  <th className="n">Expected MT</th><th className="n">Net MT</th><th className="n">Difference MT</th><th className="n">Variance</th><th className="n">Tolerance</th><th>Status</th>
+                </tr></thead>
+                <tbody>
+                  {rows.map(t => (
+                    <tr key={t.ticketNo}>
+                      <td className="nw"><b>{t.ticketNo}</b>{t.isDemo && <> <Pill>Demo</Pill></>}<br /><span className="calc">{t.truck}</span></td>
+                      <td className="nw">{stamp(t.weighedAt)}</td>
+                      <td className="nw">{t.fileNo}<br /><span className="calc">{t.client}</span></td>
+                      <td>{t.vessel}</td><td className="nw">{t.bagSize ?? '—'}</td><td className="n">{f0(t.bags ?? 0)}</td>
+                      <td className="n">{f2(t.expectedMt ?? 0)}</td><td className="n">{f2(t.netMt)}</td><td className="n">{signed(t.netMt - (t.expectedMt ?? 0))}</td>
+                      <td className="n" style={{ color: t.outsideTolerance ? 'var(--red)' : undefined, fontWeight: t.outsideTolerance ? 700 : undefined }}>{signed(t.variancePct ?? 0)}%</td>
+                      <td className="n">±{t.tolerancePct}%</td>
+                      <td>{t.outsideTolerance ? <Pill tone="warn">Outside</Pill> : <Pill tone="ok">Within</Pill>}<br />
+                        <span className="calc">{t.status === 'Confirmed' ? `Dispatched · ${t.confirmedBy}` : 'Pending'}{t.varianceApproved ? ` · approved by ${t.varianceApprovedBy}` : ''}</span></td>
+                    </tr>
+                  ))}
+                  {rows.length === 0 && <tr><td colSpan={12}>No outbound tickets {outsideOnly ? 'outside tolerance ' : ''}in this period.</td></tr>}
+                </tbody>
+              </table>
+            )}
+          </Loader>
+        </div>
+        <p className="note">Rejected tickets are left out. Variance = (net − expected) ÷ expected; the tolerance is the one on each file's tariff.</p>
       </div>
     </>
   )

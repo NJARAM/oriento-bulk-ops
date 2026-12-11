@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react'
+import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { Ticket, TicketDirection, TicketStatus } from '../api/types'
 import { useAuth } from '../components/AuthContext'
@@ -28,7 +29,7 @@ export default function WeighbridgePage() {
   const list = tickets.data ?? []
   const vessel = lookups.data?.vessels.find(v => v.id === vesselId)
   // Tick any pending tickets; the API confirms them one vessel at a time, so a mixed selection is sent per vessel.
-  const selectable = canAct ? list.filter(t => t.status === 'Pending' && !t.needsVarianceApproval) : []
+  const selectable = canAct ? list.filter(t => t.status === 'Pending') : []
   const sel = selectable.filter(t => selected.has(t.ticketNo))
   const selMt = sel.reduce((a, t) => a + t.netMt, 0)
   const selBags = sel.reduce((a, t) => a + (t.bags ?? 0), 0)
@@ -106,7 +107,7 @@ export default function WeighbridgePage() {
         </div>
         <p className="calc" style={{ margin: '12px 0 0' }}>
           {canAct && <b>Tick the tickets, then {OUT ? 'confirm the dispatch' : 'accept the cargo into the warehouse'} below. </b>}
-          {OUT ? 'Outbound: confirming deducts bags of the stated size from stock. Tickets outside the file’s tolerance need supervisor approval first.'
+          {OUT ? 'Outbound: confirming deducts bags of the stated size from stock. Tickets outside the file’s tolerance are flagged and listed in Reports → Weight variance.'
                : "Inbound: accepting adds the net weight to the file's stock."} Click a ticket number for the API payload and actions.
         </p>
 
@@ -136,7 +137,7 @@ export default function WeighbridgePage() {
                         <tr>
                           <td>{t.status === 'Pending' && canAct && (
                             <input type="checkbox" aria-label={`Select ${t.ticketNo}`} checked={selected.has(t.ticketNo)}
-                              disabled={t.needsVarianceApproval} onChange={e => toggle(t.ticketNo, e.target.checked)} />)}
+                              onChange={e => toggle(t.ticketNo, e.target.checked)} />)}
                           </td>
                           <td className="nw"><button className="link" onClick={() => setOpen(open === t.ticketNo ? null : t.ticketNo)} aria-expanded={open === t.ticketNo}>{t.ticketNo}</button>{t.isDemo && <> <Pill>Demo</Pill></>}<br /><span className="calc mono">{t.apiRef}</span></td>
                           <td className="nw">{stamp(t.weighedAt)}</td>
@@ -149,7 +150,8 @@ export default function WeighbridgePage() {
                           <td>
                             {t.status === 'Confirmed' && <><Pill tone="ok">Confirmed</Pill><br /><span className="calc">{t.confirmedBy}</span></>}
                             {t.status === 'Rejected' && <><Pill>Rejected</Pill><br /><span className="calc">{t.rejectReason}</span></>}
-                            {t.status === 'Pending' && (t.needsVarianceApproval ? <Pill tone="warn">Variance: review</Pill> : <Pill tone="info">Pending</Pill>)}
+                            {t.status === 'Pending' && <Pill tone="info">Pending</Pill>}
+                            {t.outsideTolerance && <><br /><Pill tone="warn">Outside tolerance</Pill></>}
                           </td>
                         </tr>
                         {open === t.ticketNo && (
@@ -168,13 +170,8 @@ export default function WeighbridgePage() {
                                 </div>
                                 <div>
                                   <b>Actions</b>
-                                  {t.needsVarianceApproval && (
-                                    <>
-                                      <p className="calc">Net weight is {f2(v)}% from the expected {f2(t.expectedMt ?? 0)} MT (tolerance ±{t.tolerancePct}% on this file). A supervisor must approve the variance before dispatch can be confirmed.</p>
-                                      {can('ApproveVariance')
-                                        ? <button className="co" disabled={busy} onClick={() => run(() => api.weighbridge.approveVariance(t.ticketNo), `Variance approved on ${t.ticketNo}`)}>Approve variance</button>
-                                        : <p className="calc"><b>Waiting for a supervisor.</b></p>}
-                                    </>
+                                  {t.outsideTolerance && (
+                                    <p className="calc">Net weight is {f2(v)}% from the expected {f2(t.expectedMt ?? 0)} MT (tolerance ±{t.tolerancePct}% on this file). It can still be confirmed; it is listed in <Link to="/reports/weight-variance">Reports → Weight variance</Link>.</p>
                                   )}
                                   {t.varianceApproved && <p className="calc">Variance approved by {t.varianceApprovedBy}.</p>}
                                   {t.status === 'Pending' && canAct && (

@@ -21,7 +21,6 @@ public static class Permissions
     public const string ConfirmInbound = "ConfirmInbound";
     public const string ConfirmOutbound = "ConfirmOutbound";
     public const string SimulateTickets = "SimulateTickets";
-    public const string ApproveVariance = "ApproveVariance";
     public const string PostBagging = "PostBagging";
     public const string CloseBagging = "CloseBagging";
     public const string ApproveBagging = "ApproveBagging";
@@ -43,7 +42,6 @@ public static class Permissions
         [ConfirmInbound] = [Admin, OperationsManager, Supervisor, StoresClerk],
         [ConfirmOutbound] = [Admin, OperationsManager, Supervisor, DispatchClerk],
         [SimulateTickets] = [Admin, OperationsManager, Supervisor],
-        [ApproveVariance] = [Admin, OperationsManager, Supervisor],
         [PostBagging] = [Admin, OperationsManager, Supervisor, StoresClerk],
         [CloseBagging] = [Admin, OperationsManager, Supervisor],
         // Maker-checker: the approver must also be a different user from whoever entered the record.

@@ -118,7 +118,7 @@ export const api = {
     simulate: (direction: T.TicketDirection, fileNo?: string, bagSizeId?: number) => post<T.Ticket>('/weighbridge/simulate', { direction, fileNo: fileNo || null, bagSizeId: bagSizeId || null }),
     confirm: (ticketNos: string[], vesselId: number) => post<T.ConfirmResult>('/weighbridge/confirm', { ticketNos, vesselId }),
     reject: (no: string, reason: string) => post<T.Ticket>(`/weighbridge/tickets/${enc(no)}/reject`, { reason }),
-    approveVariance: (no: string) => post<T.Ticket>(`/weighbridge/tickets/${enc(no)}/approve-variance`),
+    variance: (from: string, to: string) => get<T.Ticket[]>(`/weighbridge/variance${q({ from, to })}`),
     setDemo: (enabled: boolean) => put<{ demoTicketsEnabled: boolean }>('/weighbridge/demo-settings', { enabled }),
     deleteDemo: () => request<{ deleted: number }>('DELETE', '/weighbridge/demo-tickets'),
   },

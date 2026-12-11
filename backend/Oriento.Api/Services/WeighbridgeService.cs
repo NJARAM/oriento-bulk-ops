@@ -8,7 +8,8 @@ namespace Oriento.Api.Services;
 
 /// <summary>
 /// Tickets arrive from the weighbridge system; stock only moves when a clerk confirms them for a vessel.
-/// Outbound tickets are checked against bags in stock (per bag size) and the file's weight tolerance.
+/// Outbound tickets are checked against bags in stock (per bag size). A net weight outside the file's tolerance does
+/// not hold up dispatch; it is flagged on the ticket and listed in the weight variance report.
 /// </summary>
 public class WeighbridgeService(AppDbContext db, IClock clock, NumberService numbers, StockService stock, TariffService tariffs)
 {
@@ -24,8 +25,8 @@ public class WeighbridgeService(AppDbContext db, IClock clock, NumberService num
         return exp == 0 ? 0 : Math.Round((t.NetMt - exp) / exp * 100, 2);
     }
 
-    public static bool NeedsVarianceApproval(WeighbridgeTicket t, decimal tolerancePct) =>
-        t.Direction == TicketDirection.Out && Math.Abs(VariancePct(t)) > tolerancePct && !t.VarianceApproved;
+    public static bool OutsideTolerance(WeighbridgeTicket t, decimal tolerancePct) =>
+        t.Direction == TicketDirection.Out && Math.Abs(VariancePct(t)) > tolerancePct;
 
     public async Task<WeighbridgeTicket> IngestAsync(TicketIngestRequest r, CancellationToken ct = default) => await IngestAsync(r, false, ct);
 
@@ -127,14 +128,6 @@ public class WeighbridgeService(AppDbContext db, IClock clock, NumberService num
             throw new DomainException($"Not on {vessel.Name}: {string.Join(", ", wrongVessel)}. Confirm each vessel's tickets separately.");
 
         var sizes = await tariffs.BagSizesAsync(ct);
-        var fileTariffs = await tariffs.ForFilesAsync(fileNos, ct);
-        var breaches = tickets.Where(t =>
-        {
-            if (t.Direction != TicketDirection.Out || t.VarianceApproved) return false;
-            var exp = (t.Bags ?? 0) * (t.BagSizeId is int id && sizes.TryGetValue(id, out var s) ? s.Mt : 0);
-            return exp > 0 && Math.Abs((t.NetMt - exp) / exp * 100) > fileTariffs[t.FileNo].TolerancePct;
-        }).Select(t => t.TicketNo).ToList();
-        if (breaches.Count > 0) throw new DomainException($"Supervisor must approve the weight variance on {string.Join(", ", breaches)} first.");
 
         var outs = tickets.Where(t => t.Direction == TicketDirection.Out).ToList();
         if (outs.Count > 0)
@@ -199,16 +192,6 @@ public class WeighbridgeService(AppDbContext db, IClock clock, NumberService num
         t.RejectReason = reason.Trim();
         t.ConfirmedBy = user;
         t.ConfirmedAt = clock.Now;
-        await db.SaveChangesAsync(ct);
-        return t;
-    }
-
-    public async Task<WeighbridgeTicket> ApproveVarianceAsync(string ticketNo, string supervisor, CancellationToken ct = default)
-    {
-        var t = await PendingAsync(ticketNo, ct);
-        if (t.Direction != TicketDirection.Out) throw new DomainException("Only outbound tickets carry a weight variance.");
-        t.VarianceApproved = true;
-        t.VarianceApprovedBy = supervisor;
         await db.SaveChangesAsync(ct);
         return t;
     }
